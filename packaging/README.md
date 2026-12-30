@@ -1,10 +1,10 @@
 # Packaging a flashable zip
 
-LineageOS 23.2 / Android 16. The release zip is a **raw boot image write**, not an AnyKernel3 repack. It
+LineageOS 24.0 / Android 17. The release zip is a **raw boot image write**, not an AnyKernel3 repack. It
 contains:
 
 ```
-99pitykernel.sh                  memory/schedutil/v1.3 tuning + Kitsune cleanup (service.d)
+99pitykernel.sh                  memory/schedutil/v1.4 tuning + Kitsune cleanup (service.d)
 boot.img                         complete image, header and clean ramdisk from template
 PityKernelManager.apk            companion app (1.2.0)
 KernelSU-Next-manager.apk        KernelSU-Next manager UAPI 6 (v3.4.2-405, signature 79e590…)
@@ -51,8 +51,8 @@ cp /path/to/ksud packaging/ksud                    # ksud UAPI 6
 
 # 3. create the zip
 cd packaging
-TEMPLATE=/path/to/stock_boot.img \
-MKBOOTIMG=/path/to/mkbootimg.py \
+TEMPLATE=/mnt/Datos/lineage/out/target/product/flashlmdd/boot.img \
+MKBOOTIMG=/mnt/almacen500/Proyectos/pity-tools/mkboot/mkbootimg.py \
 ./mkzip-pity.sh
 ```
 
@@ -85,6 +85,10 @@ while preserving `/data/adb/ksu`, `/data/adb/modules`,
 `/data/adb/pitymanager`, `/data/adb/service.d` and `/data/adb/post-fs-data.d`.
 
 > `update-binary` reports the `os_version` embedded in `boot.img` and warns if it
-> is zero. Always build the zip with a **`TEMPLATE` from your own LineageOS 23.2
-> (Android 16) ROM** so the header, patch level and clean ramdisk match your
+> is zero. Always build the zip with a **`TEMPLATE` from your own LineageOS 24.0
+> (Android 17) ROM** so the header, patch level and clean ramdisk match your
 > firmware.
+>
+> PityKernel v1.4 by **@pipecitooficial** enables `CONFIG_MEMCG`,
+> `CONFIG_MEMCG_SWAP` and `CONFIG_PSI` so Android 17's cgroup v2 memory
+> controller works; Simple LMK remains the active low-memory killer.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # mkzip-pity.sh - package PityKernel as a flashable zip (raw boot.img).
+# PityKernel v1.4 - LineageOS 24.0 / Android 17 - @pipecitooficial
 #
 # Unlike AnyKernel3, this does not repack the boot image: it is built with
 # mkboot.sh from a known-good template, so os_version/os_patch_level stay intact
@@ -14,7 +15,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KERNEL_DIR="${KERNEL_DIR:-$(cd "$HERE/.." && pwd)}"
 KVER="$(cat "$KERNEL_DIR/out/include/config/kernel.release" 2>/dev/null || echo unknown)"
-ZIP="${ZIP:-$PWD/PityKernel-${KVER}-flashlmdd-v1.3.zip}"
+ZIP="${ZIP:-$PWD/PityKernel-${KVER}-flashlmdd-LineageOS-24.0-v1.4-@pipecitooficial.zip}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 

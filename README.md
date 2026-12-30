@@ -1,7 +1,7 @@
 # PityKernel
 
 Custom **Linux 4.14.357-openela** kernel for the **LG V50 ThinQ (`flashlmdd`)**
-running **LineageOS 23.2**, plus **PityKernel Manager**, a small companion app to
+running **LineageOS 24.0 (Android 17)**, plus **PityKernel Manager**, a small companion app to
 tune it from the device.
 
 Built on top of [LineageOS/android_kernel_lge_sm8150](https://github.com/LineageOS/android_kernel_lge_sm8150)
@@ -15,9 +15,10 @@ uname -r  ->  4.14.357-openela-PityKernel+
 | | |
 |---|---|
 | **Device** | LG V50 ThinQ — `flashlmdd` (SM8150 / Snapdragon 855) |
-| **ROM** | LineageOS 23.2 (Android 16) |
+| **ROM** | LineageOS 24.0 (Android 17) |
 | **Kernel** | 4.14.357 + OpenELA patches |
-| **Base** | LineageOS `android_kernel_lge_sm8150`, branch `lineage-23.2`, commit `d4f335e` |
+| **Base** | LineageOS `android_kernel_lge_sm8150`, branch `lineage-23.2`, commit `3f945568a` |
+| **Author** | **@pipecitooficial** |
 | **App** | `com.pitykernel.manager` (GPL-3.0) |
 
 ---
@@ -37,7 +38,7 @@ uname -r  ->  4.14.357-openela-PityKernel+
 
 Grab the flashable zip from the [**Releases**](../../releases) page:
 
-- `PityKernel-4.14.357-openela-PityKernel+-flashlmdd-v1.3.zip` — raw `boot.img` (ramdisk stock limpio) + tuning script + both APKs
+- `PityKernel-4.14.357-openela-PityKernel+-flashlmdd-LineageOS-24.0-v1.4-@pipecitooficial.zip` — raw `boot.img` (ramdisk stock limpio) + tuning script + both APKs
 - `PityKernelManager.apk` — the companion app (1.2.0)
 - `KernelSU-Next-manager.apk` — KernelSU-Next manager (v3.4.2-405, UAPI 6) required for root
 - `SHA256SUMS.txt` — checksums
@@ -48,7 +49,7 @@ touching anything. It does **not** modify `dtbo`, `super`, `data` or `metadata`.
 
 ### Flash
 
-Only tested on **LineageOS 23.2**. Flash from the **LineageOS recovery** included
+Tested on **LineageOS 24.0 (Android 17)**. Flash from the **LineageOS recovery** included
 with the ROM, either via **ADB sideload** or from the **sdcard/internal storage**
 in the recovery.
 
@@ -57,7 +58,7 @@ in the recovery.
    - **ADB sideload**: choose **Apply update → Apply from ADB**, then run:
 
      ```bash
-     adb sideload PityKernel-4.14.357-openela-PityKernel+-flashlmdd-v1.3.zip
+     adb sideload 'PityKernel-4.14.357-openela-PityKernel+-flashlmdd-LineageOS-24.0-v1.4-@pipecitooficial.zip'
      ```
 
    - **From sdcard**: choose **Apply update → Apply from internal storage/sdcard**
@@ -93,7 +94,17 @@ the stock boot image of your ROM using fastboot or your usual method.
 
 ---
 
-## What's new in v1.3
+## What's new in v1.4
+
+- **LineageOS 24.0 / Android 17 adaptation** by **@pipecitooficial**:
+  enabled `CONFIG_MEMCG`, `CONFIG_MEMCG_SWAP` and `CONFIG_PSI` so the cgroup v2
+  memory controller works on Android 17. Simple LMK stays active as the
+  low-memory killer.
+- **Android 17 boot packaging**: the flashable zip is built against the new
+  LineageOS 24.0 `boot.img` template, preserving `os_version=17.0.0` and the
+  matching patch level while keeping the clean LineageOS ramdisk.
+
+Included from v1.3:
 
 - **LineageOS 23.2 / Android 16 port**: rebased on `lineage-23.2` for
   `flashlmdd`, with the refreshed SM8150 drivers, DTS and
@@ -116,8 +127,8 @@ Included from v1.2:
   `vm.watermark_scale_factor=100` (Manager slider max 150),
   `vm.page-cluster=2`. Old `/data/adb/pitymanager/preset.sh` values are
   migrated/clamped at boot by `99pitymanager.sh`.
-- **Docs / diagnostics**: PSI is disabled (`# CONFIG_PSI is not set`), so the
-  Manager no longer probes `/proc/pressure/memory`. Vendor HAL issues
+- **Docs / diagnostics**: PSI is enabled (`CONFIG_PSI=y`) for Android 17
+  compatibility, so the Manager can probe `/proc/pressure/memory`. Vendor HAL issues
   (Bluetooth VINTF, fingerprint `Session::Session`, camera provider 2.4) and
   pstore/ramoops DT reservation are tracked separately in
   [`docs/VENDOR_HAL_DIAGNOSTICS.md`](docs/VENDOR_HAL_DIAGNOSTICS.md).
@@ -150,7 +161,8 @@ Notes:
   `79e590…`) with the bundled `ksud` UAPI 6; `su` starts responding after that.
   Do not switch to a UAPI 7 manager/ksud.
 - **Simple LMK** replaces the old lowmemorykiller, so the defconfig disables
-  `ANDROID_LOW_MEMORY_KILLER`, `MEMCG` and `PSI`.
+  `ANDROID_LOW_MEMORY_KILLER`; `MEMCG` and `PSI` remain enabled for Android 17
+  cgroup v2 and userspace compatibility.
 - **Dynamic Fsync** starts at `0`, so `fsync()` keeps blocking and a power loss
   should not corrupt `/data`. Enable it from the Manager if write speed matters.
 
@@ -204,7 +216,7 @@ documented ceiling of the Adreno 640 and the value already present in this tree.
 
 - `CONFIG_CRYPTO_LZ4HC=y` and `CONFIG_CRYPTO_ZSTD=y`, so `lz4hc` and `zstd` are
   available to zram (`lz4` stays the kernel default).
-- PSI disabled (`# CONFIG_PSI is not set`), `zram` writeback disabled.
+- MEMCG, MEMCG_SWAP and PSI enabled for Android 17; `zram` writeback disabled.
 - Tuning script sets `vm.swappiness=100`, `vm.watermark_scale_factor=100`,
   `vm.page-cluster=2` and extends `schedutil` `down_rate_limit_us` to 30 ms
   (the fast ramp-up set by perfd is left alone).
