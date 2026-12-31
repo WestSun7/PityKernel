@@ -43,4 +43,12 @@ void ksu_stop_input_hook_runtime(void);
 
 extern bool ksu_execveat_hook __read_mostly;
 
+/* Manual-hook fstat size-adjustment hooks (called from fs/stat.c syscall
+ * wrappers) so that init sees the KERNEL_SU_RC bytes appended to init.rc by
+ * read_proxy/read_iter_proxy. */
+void ksu_handle_newfstat_ret(unsigned int *fd, struct stat __user **statbuf_ptr);
+#if defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_COMPAT_STAT64)
+void ksu_handle_fstat64_ret(unsigned long *fd, struct stat64 __user **statbuf_ptr);
+#endif
+
 #endif

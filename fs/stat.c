@@ -295,6 +295,14 @@ SYSCALL_DEFINE2(fstat, unsigned int, fd, struct __old_kernel_stat __user *, stat
 #  define INIT_STRUCT_STAT_PADDING(st) memset(&st, 0, sizeof(st))
 #endif
 
+/* KernelSU manual-hook: fstat size-adjustment for init.rc so that init
+ * sees the bytes appended by read_proxy/read_iter_proxy. Declared in
+ * drivers/kernelsu/runtime/ksud.h and exported via EXPORT_SYMBOL_GPL. */
+void ksu_handle_newfstat_ret(unsigned int *fd, struct stat __user **statbuf_ptr);
+#if defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_COMPAT_STAT64)
+void ksu_handle_fstat64_ret(unsigned long *fd, struct stat64 __user **statbuf_ptr);
+#endif
+
 static int cp_new_stat(struct kstat *stat, struct stat __user *statbuf)
 {
 	struct stat tmp;
@@ -368,7 +376,13 @@ SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,
 	error = vfs_fstatat(dfd, filename, &stat, flag);
 	if (error)
 		return error;
-	return cp_new_stat(&stat, statbuf);
+	error = cp_new_stat(&stat, statbuf);
+	/* El helper usa fget(dfd), así que solo puede ajustar el tamaño
+	 * cuando dfd es el fd del propio init.rc (AT_EMPTY_PATH). */
+	if (!error && current->pid == 1)
+		ksu_handle_newfstat_ret((unsigned int *)&dfd, &statbuf);
+
+	return error;
 }
 #endif
 
@@ -379,6 +393,12 @@ SYSCALL_DEFINE2(newfstat, unsigned int, fd, struct stat __user *, statbuf)
 
 	if (!error)
 		error = cp_new_stat(&stat, statbuf);
+
+	/* KernelSU manual-hook: ajusta st_size de init.rc para que init lea
+	 * los bytes inyectados por read_proxy/read_iter_proxy (KERNEL_SU_RC +
+	 * module_rc). */
+	if (!error && current->pid == 1)
+		ksu_handle_newfstat_ret(&fd, &statbuf);
 
 	return error;
 }
@@ -500,6 +520,10 @@ SYSCALL_DEFINE2(fstat64, unsigned long, fd, struct stat64 __user *, statbuf)
 	if (!error)
 		error = cp_new_stat64(&stat, statbuf);
 
+	/* KernelSU manual-hook: ajusta st_size de init.rc para fstat64. */
+	if (!error && current->pid == 1)
+		ksu_handle_fstat64_ret(&fd, &statbuf);
+
 	return error;
 }
 
@@ -512,7 +536,11 @@ SYSCALL_DEFINE4(fstatat64, int, dfd, const char __user *, filename,
 	error = vfs_fstatat(dfd, filename, &stat, flag);
 	if (error)
 		return error;
-	return cp_new_stat64(&stat, statbuf);
+	error = cp_new_stat64(&stat, statbuf);
+	if (!error && current->pid == 1)
+		ksu_handle_fstat64_ret((unsigned long *)&dfd, &statbuf);
+
+	return error;
 }
 #endif /* __ARCH_WANT_STAT64 || __ARCH_WANT_COMPAT_STAT64 */
 

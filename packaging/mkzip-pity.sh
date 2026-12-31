@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # mkzip-pity.sh - package PityKernel as a flashable zip (raw boot.img).
-# PityKernel v1.4 - LineageOS 24.0 / Android 17 - @pipecitooficial
+# PityKernel v1.5 - LineageOS 24.0 / Android 17 - @pipecitooficial
 #
 # Unlike AnyKernel3, this does not repack the boot image: it is built with
 # mkboot.sh from a known-good template, so os_version/os_patch_level stay intact
@@ -15,7 +15,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KERNEL_DIR="${KERNEL_DIR:-$(cd "$HERE/.." && pwd)}"
 KVER="$(cat "$KERNEL_DIR/out/include/config/kernel.release" 2>/dev/null || echo unknown)"
-ZIP="${ZIP:-$PWD/PityKernel-${KVER}-flashlmdd-LineageOS-24.0-v1.4-@pipecitooficial.zip}"
+ZIP="${ZIP:-$PWD/PityKernel-${KVER}-flashlmdd-LineageOS-24.0-v1.5-@pipecitooficial.zip}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -68,5 +68,27 @@ fi
 
 rm -f "$ZIP"
 ( cd "$WORK" && zip -r9q "$ZIP" . )
+
+# Lineage recovery verifies whole-file OTA signatures.  Its otacerts.zip
+# contains testkey.x509.pem, so sign with the AOSP test key for this device.
+SIGN_ZIP="${SIGN_ZIP:-1}"
+if [ "$SIGN_ZIP" = 1 ]; then
+  SIGNAPK_JAR="${SIGNAPK_JAR:-/mnt/Datos/lineage/out/host/linux-x86/framework/signapk.jar}"
+  SIGNAPK_LIB="${SIGNAPK_LIB:-/mnt/Datos/lineage/out/host/linux-x86/lib64}"
+  SIGN_KEY="${SIGN_KEY:-/mnt/Datos/lineage/build/make/target/product/security/testkey}"
+  if [ ! -f "$SIGNAPK_JAR" ] || [ ! -f "$SIGN_KEY.pk8" ] \
+     || [ ! -f "$SIGN_KEY.x509.pem" ] \
+     || [ ! -f "$SIGNAPK_LIB/libconscrypt_openjdk_jni.so" ]; then
+    echo "!! ERROR: signing tools/keys not found; set SIGN_ZIP=0 for an unsigned build"
+    exit 1
+  fi
+  echo "== signing package with $SIGN_KEY"
+  rm -f "$ZIP.signed"
+  java -Djava.library.path="$SIGNAPK_LIB" -jar "$SIGNAPK_JAR" -w \
+    "$SIGN_KEY.x509.pem" "$SIGN_KEY.pk8" "$ZIP" "$ZIP.signed"
+  mv "$ZIP.signed" "$ZIP"
+  echo "== signed (whole-file OTA testkey)"
+fi
+
 echo "== ready: $ZIP"
 ls -l "$ZIP"

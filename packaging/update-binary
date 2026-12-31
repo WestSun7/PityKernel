@@ -1,5 +1,6 @@
 #!/sbin/sh
-# PityKernel v1.4 - LG V50 (flashlmdd) - LineageOS 24.0 / Android 17 - @pipecitooficial
+# PityKernel v1.5 - LG V50 (flashlmdd) - LineageOS 24.0 / Android 17 - @pipecitooficial
+# FIX v1.5: monta /data antes de escribir en /data/adb (recovery desmonta /data al inicio).
 # Escribe la particion boot activa con el header y ramdisk limpios (sin
 # Magisk/Kitsune, os_version intacto para evitar init_user0_failed), instala
 # ksud UAPI 6 para KernelSU-Next, el tuning en /data/adb/service.d y los APKs.
@@ -15,6 +16,67 @@ ui_print" >> /proc/self/fd/$OUTFD;
   done;
 }
 
+# --- [FIX v1.5] Montar /data antes de cualquier escritura persistente ---
+is_data_mounted() {
+  mountpoint -q /data 2>/dev/null && return 0
+  grep -q ' /data ' /proc/mounts 2>/dev/null
+}
+
+mount_data() {
+  ui_print "Montando /data..."
+  if is_data_mounted; then
+    ui_print "/data ya estaba montado."
+    return 0
+  fi
+
+  mkdir -p /data 2>/dev/null
+  mount /data 2>/dev/null
+  if is_data_mounted; then
+    ui_print "/data montado."
+    return 0
+  fi
+
+  # Fallback por nombre de partición. No se asume ext4: el V50 puede usar
+  # f2fs y el recovery puede exponer la partición con otro nombre.
+  for p in /dev/block/bootdevice/by-name/userdata \
+           /dev/block/by-name/userdata \
+           /dev/block/platform/soc/.*/by-name/userdata; do
+    [ -e "$p" ] || continue
+    mount -t ext4 "$p" /data 2>/dev/null
+    if is_data_mounted; then
+      ui_print "/data montado desde $p (ext4)."
+      return 0
+    fi
+    mount -t f2fs "$p" /data 2>/dev/null
+    if is_data_mounted; then
+      ui_print "/data montado desde $p (f2fs)."
+      return 0
+    fi
+    mount "$p" /data 2>/dev/null
+    if is_data_mounted; then
+      ui_print "/data montado desde $p."
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+DATA_OK=1
+if ! mount_data; then
+  DATA_OK=0
+  ui_print "AVISO: /data no se pudo montar (FBE/metadata encryption)."
+  ui_print "El boot.img se instalara igualmente; ksud/service.d/APKs se omitiran."
+fi
+
+if [ "$DATA_OK" = 1 ]; then
+  mkdir -p /data/adb /data/adb/service.d /data/local/tmp 2>/dev/null
+  if [ ! -d /data/adb/service.d ]; then
+    DATA_OK=0
+    ui_print "AVISO: no se pudo crear /data/adb/service.d; se omitiran los archivos de /data."
+  fi
+fi
+
 SLOT=$(getprop ro.boot.slot_suffix 2>/dev/null)
 [ "$SLOT" ] || SLOT=$(grep -o 'androidboot.slot_suffix=[^ ]*' /proc/cmdline 2>/dev/null | cut -d= -f2)
 [ "$SLOT" ] || SLOT=""
@@ -28,13 +90,22 @@ ui_print "Particion destino: $BLK"
 
 TS=$(date +%Y%m%d-%H%M%S 2>/dev/null)
 [ "$TS" ] || TS=manual
-BK="/sdcard/boot_backup-pity-$TS.img"
-ui_print "Backup -> $BK"
-dd if="$BLK" of="$BK" bs=4096 2>&1 | while read -r l; do ui_print "$l"; done
+BK=""
+if [ "$DATA_OK" = 1 ]; then
+  BK="/sdcard/boot_backup-pity-$TS.img"
+  ui_print "Backup -> $BK"
+  dd if="$BLK" of="$BK" bs=4096 2>&1 | while read -r l; do ui_print "$l"; done
+  if [ ! -s "$BK" ]; then
+    BK="/data/local/tmp/boot_backup-pity-$TS.img"
+    mkdir -p /data/local/tmp 2>/dev/null
+    ui_print "AVISO: /sdcard no escribible; Backup -> $BK"
+    dd if="$BLK" of="$BK" bs=4096 2>&1 | while read -r l; do ui_print "$l"; done
+  fi
+fi
 if [ ! -s "$BK" ]; then
-  BK="/data/local/tmp/boot_backup-pity-$TS.img"
-  mkdir -p /data/local/tmp 2>/dev/null
-  ui_print "AVISO: /sdcard no escribible; Backup -> $BK"
+  BK="/tmp/boot_backup-pity-$TS.img"
+  ui_print "AVISO: backup persistente no disponible; backup temporal -> $BK"
+  ui_print "Copia ese backup antes de reiniciar si necesitas restaurar boot."
   dd if="$BLK" of="$BK" bs=4096 2>&1 | while read -r l; do ui_print "$l"; done
 fi
 if [ ! -s "$BK" ]; then ui_print "ERROR: el backup fallo. Abortando."; exit 1; fi
@@ -80,6 +151,7 @@ else
   ui_print "AVISO: sin sha256sum; no se verifico la escritura."
 fi
 
+if [ "$DATA_OK" = 1 ]; then
 # Limpieza de restos de Kitsune/Magisk en /data/adb (si /data esta montado).
 # Nunca toca /data/adb/ksu, /data/adb/modules, /data/adb/pitymanager,
 # /data/adb/service.d ni /data/adb/post-fs-data.d.
@@ -98,17 +170,16 @@ fi
 # KernelSU Next: ksud UAPI 6 (el mismo que espera este kernel).
 unzip -o "$ZIPFILE" ksud -d /tmp/pk >/dev/null 2>&1
 if [ -s /tmp/pk/ksud ]; then
-  if [ -d /data/adb ]; then
-    cp -f /tmp/pk/ksud /data/adb/ksud
-    chmod 755 /data/adb/ksud
-    chown 0:0 /data/adb/ksud 2>/dev/null
-    chcon u:object_r:ksu_file:s0 /data/adb/ksud 2>/dev/null
-    ui_print "ksud UAPI 6 instalado en /data/adb/ksud"
-  else
-    mkdir -p /data/local/tmp 2>/dev/null
-    cp -f /tmp/pk/ksud /data/local/tmp/ksud 2>/dev/null
-    ui_print "AVISO: /data/adb no accesible; ksud copiado a /data/local/tmp/ksud"
-  fi
+  cp -f /tmp/pk/ksud /data/adb/ksud || {
+    ui_print "ERROR: no se pudo copiar ksud a /data/adb/ksud."
+    exit 1
+  }
+  chmod 755 /data/adb/ksud
+  chown 0:0 /data/adb/ksud 2>/dev/null
+  chcon u:object_r:ksu_file:s0 /data/adb/ksud 2>/dev/null
+  ui_print "ksud UAPI 6 instalado en /data/adb/ksud"
+else
+  ui_print "AVISO: ksud no encontrado en el ZIP."
 fi
 
 # Tuning de PityKernel
@@ -117,14 +188,13 @@ if [ -s /tmp/pk/99pitykernel.sh ]; then
   cp -f /tmp/pk/99pitykernel.sh /sdcard/99pitykernel.sh 2>/dev/null
   mkdir -p /data/local/tmp 2>/dev/null
   cp -f /tmp/pk/99pitykernel.sh /data/local/tmp/99pitykernel.sh 2>/dev/null
-  if [ -d /data/adb/service.d ]; then
-    cp -f /tmp/pk/99pitykernel.sh /data/adb/service.d/99pitykernel.sh
-    chmod 755 /data/adb/service.d/99pitykernel.sh
-    chown 0:0 /data/adb/service.d/99pitykernel.sh 2>/dev/null
-    ui_print "Tuning instalado en /data/adb/service.d/99pitykernel.sh"
-  else
-    ui_print "AVISO: /data/adb/service.d no accesible; copia 99pitykernel.sh a mano."
-  fi
+  cp -f /tmp/pk/99pitykernel.sh /data/adb/service.d/99pitykernel.sh || {
+    ui_print "ERROR: no se pudo copiar 99pitykernel.sh a /data/adb/service.d."
+    exit 1
+  }
+  chmod 755 /data/adb/service.d/99pitykernel.sh
+  chown 0:0 /data/adb/service.d/99pitykernel.sh 2>/dev/null
+  ui_print "Tuning instalado en /data/adb/service.d/99pitykernel.sh"
 fi
 
 # APKs: PityKernel Manager + KernelSU-Next UAPI 6
@@ -141,8 +211,7 @@ if [ -s /tmp/pk/KernelSU-Next-manager.apk ]; then
 fi
 ui_print "APK -> /sdcard/ y /data/local/tmp/ (KernelSU Next UAPI 6 + PityKernel Manager 1.2.0)"
 
-if [ -d /data/adb/service.d ]; then
-  cat > /data/adb/service.d/99pitymanager-install.sh <<'INSTALL'
+cat > /data/adb/service.d/99pitymanager-install.sh <<'INSTALL'
 #!/system/bin/sh
 # Instala/actualiza PityKernel Manager y KernelSU-Next UAPI 6 tras el arranque.
 LOG=/data/local/tmp/pitymanager-install.log
@@ -186,13 +255,17 @@ else
   echo "quedan fallos; se reintentara en el proximo arranque"
 fi
 INSTALL
-  chmod 755 /data/adb/service.d/99pitymanager-install.sh
-  chown 0:0 /data/adb/service.d/99pitymanager-install.sh 2>/dev/null
-  ui_print "Instalador de APKs preparado en service.d"
+chmod 755 /data/adb/service.d/99pitymanager-install.sh
+chown 0:0 /data/adb/service.d/99pitymanager-install.sh 2>/dev/null
+ui_print "Instalador de APKs preparado en service.d"
 else
-  ui_print "AVISO: sin /data/adb/service.d; instala los APK de /sdcard a mano:"
-  ui_print "  pm install -r /sdcard/KernelSU-Next-manager.apk"
+  ui_print "AVISO: /data no disponible; ksud, 99pitykernel.sh y APKs NO se instalaron."
+  ui_print "El kernel boot.img v1.5 SI quedo instalado. Tras arrancar, completalos por ADB."
 fi
 
-ui_print "PityKernel v1.4 (KSU Next UAPI 6, ramdisk limpio, LineageOS 24.0) por @pipecitooficial instalado. Reinicia."
+if [ "$DATA_OK" = 1 ]; then
+  ui_print "PityKernel v1.5 (KSU Next UAPI 6, ramdisk limpio, LineageOS 24.0) por @pipecitooficial instalado. Reinicia."
+else
+  ui_print "PityKernel v1.5 (solo boot.img; /data omitido) por @pipecitooficial instalado. Reinicia."
+fi
 exit 0
