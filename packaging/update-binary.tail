@@ -1,0 +1,108 @@
+
+PDIR=etc/pitykernel
+PRC=etc/init/pitykernel-setup.rc
+FILES="version setup.sh 99pitykernel.sh ksud KernelSU-Next-manager.apk PityKernelManager.apk"
+
+put() { # <file in zip> <path in vendor> <mode>
+  cat "$TMP/$1" > "$V/$2" 2>/dev/null && cmp -s "$TMP/$1" "$V/$2" \
+    && chown 0:0 "$V/$2" && chmod "$3" "$V/$2" \
+    && chcon u:object_r:vendor_configs_file:s0 "$V/$2" || return 1
+  case "$(ls -Zd "$V/$2")" in *vendor_configs_file*) return 0 ;; esac
+  return 1
+}
+
+remove_payload() {
+  # The rc first, so nothing runs a half-written payload.
+  rm -f "$V/$PRC"
+  rm -rf "$V/$PDIR"
+  sync
+}
+
+install_payload() {
+  remove_payload
+  need=0
+  for f in $FILES; do need=$((need + $(wc -c < "$TMP/$f") / 1024 + 4)); done
+  free=$(df -k "$V" 2>/dev/null | tail -1 | tr -s " " | cut -d" " -f4)
+  case "$free" in ""|*[!0-9]*) ;; *)
+    if [ "$free" -lt $((need + 1024)) ]; then
+      ui_print "  /vendor has $free KB free, $need KB needed"
+      return 1
+    fi ;;
+  esac
+  mkdir -p "$V/$PDIR" && chown 0:0 "$V/$PDIR" && chmod 755 "$V/$PDIR" \
+    && chcon u:object_r:vendor_configs_file:s0 "$V/$PDIR" || return 1
+  for f in $FILES; do
+    put "$f" "$PDIR/$f" 644 || { ui_print "  could not write $f"; return 1; }
+  done
+  put pitykernel-setup.rc "$PRC" 644 || { ui_print "  could not write the rc"; return 1; }
+  sync
+}
+
+echo "=== install $(date) ===" >> "$LOG"
+rm -rf "$TMP"; mkdir -p "$TMP"
+unzip -o "$ZIP" -d "$TMP" >/dev/null 2>&1 || error "unzip failed"
+VER=$(cat "$TMP/version")
+ui_print "PityKernel $VER (unofficial fork)"
+(cd "$TMP" && sha256sum -c SHA256SUMS >/dev/null 2>&1) || error "zip contents are damaged"
+
+# ---- checks, before anything is written -------------------------------------
+BLK=""
+for p in "/dev/block/bootdevice/by-name/boot$SLOT" "/dev/block/by-name/boot$SLOT"; do
+  [ -e "$p" ] && { BLK="$p"; break; }
+done
+[ -n "$SLOT" ] && [ -n "$BLK" ] || error "cannot find the boot partition of the active slot"
+
+mount_part vendor /mnt/pitykernel_vendor
+V="$MP_RESULT"; OWNED="$MP_OWNED"
+grep -qE 'flashlmdd|msmnile' "$V/build.prop" "$V/default.prop" 2>/dev/null \
+  || error "this is not a V50 (flashlmdd) vendor partition"
+
+# boot.img carries the LineageOS 24.0 ramdisk and header; another Android
+# version would not start with it.
+dd if="$BLK" of="$TMP/hdr" bs=4096 count=1 2>/dev/null
+os_word() { dd if="$1" bs=1 skip=44 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
+CUR=$(os_word "$TMP/hdr"); NEW=$(os_word "$TMP/boot.img")
+ui_print "boot$SLOT: header now $CUR, new $NEW"
+# Android version is the last byte (little endian): 0x22 = 17.
+[ -n "$NEW" ] && [ "${CUR#??????}" = "${NEW#??????}" ] \
+  || error "the ROM in this slot is not Android 17 (LineageOS 24.0); nothing was changed"
+
+# ---- parts for /data --------------------------------------------------------
+PAYLOAD=1
+install_payload || { PAYLOAD=0; remove_payload; }
+
+# ---- boot -------------------------------------------------------------------
+# A copy on /sdcard only survives if /data is really mounted here. In
+# LineageOS recovery it is not, and /sdcard is the ramdisk.
+if grep -q " /data " /proc/mounts && [ -d /data/media/0 ]; then
+  BK="/data/media/0/boot-before-pitykernel.img"
+  if dd if="$BLK" of="$BK" bs=1048576 2>/dev/null; then
+    ui_print "Backup of the old boot: /sdcard/${BK##*/}"
+  else
+    rm -f "$BK"; ui_print "No backup of the old boot could be written"
+  fi
+else
+  ui_print "No boot backup: /data is not available in this recovery."
+  ui_print "  Keep your ROM's boot.img on the PC to go back."
+fi
+
+ui_print "Writing boot$SLOT"
+SIZE=$(wc -c < "$TMP/boot.img" | tr -d ' ')
+WANT=$(sha256sum "$TMP/boot.img" | cut -d' ' -f1)
+dd if="$TMP/boot.img" of="$BLK" bs=4096 conv=fsync,notrunc 2>>"$LOG" || error "writing boot failed. DO NOT reboot; run this zip again"
+sync
+echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+GOT=$(dd if="$BLK" bs=4096 count=$((SIZE / 4096)) 2>/dev/null | sha256sum | cut -d' ' -f1)
+[ "$WANT" = "$GOT" ] || error "boot does not read back correctly. DO NOT reboot; run this zip again"
+ui_print "  verified"
+
+[ "$OWNED" = "1" ] && umount "$V" 2>/dev/null
+if [ "$PAYLOAD" = "1" ]; then
+  ui_print "Apps and tuning script: installed at the next boot,"
+  ui_print "  about a minute after the phone is unlocked."
+else
+  ui_print "WARNING: kernel installed, but the apps and tuning script were not."
+  ui_print "  Install the APKs from the zip by hand."
+fi
+ui_print "Done. Reboot system."
+exit 0

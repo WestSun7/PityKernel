@@ -1,0 +1,5 @@
+# PityKernel (unofficial fork): put the parts that live in /data in place.
+# Recovery cannot write to the encrypted /data, so the zip leaves them in
+# /vendor/etc/pitykernel and this runs once Android is up.
+on property:sys.boot_completed=1
+    exec_background u:r:ksu:s0 root -- /system/bin/sh /vendor/etc/pitykernel/setup.sh

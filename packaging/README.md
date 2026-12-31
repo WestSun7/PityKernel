@@ -1,3 +1,20 @@
+# Packaging
+
+The unofficial fork's zip is built by `mkzip-fork.sh`:
+
+- `update-binary.head`, `mount-helpers.sh` and `update-binary.tail` are joined into
+  `update-binary`. It checks the device and Android version, leaves the payload in
+  `/vendor/etc/pitykernel`, then writes and verifies `boot` of the active slot.
+- `pitykernel-setup.rc` runs `setup.sh` as root after boot. It copies `ksud` and
+  `99pitykernel.sh` to `/data/adb` and installs the two apps, once per version.
+- `swap-kernel.py` replaces only the kernel in a known-good `boot.img`, so the
+  header, ramdisk and dtb stay as they are.
+
+The rest of this page describes the v1.4 zip by Pipe. Its scripts are kept as
+`mkzip-v1.4.sh` and `update-binary.v1.4`.
+
+---
+
 # Packaging a flashable zip
 
 LineageOS 24.0 / Android 17. The release zip is a **raw boot image write**, not an AnyKernel3 repack. It

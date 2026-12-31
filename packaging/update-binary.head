@@ -1,0 +1,26 @@
+#!/sbin/sh
+# PityKernel, unofficial fork - LG V50 (flashlmdd) - LineageOS 24.0 / Android 17
+# Based on the PityKernel v1.4 installer by @pipecitooficial.
+#
+# Writes boot of the active slot, and leaves the parts that belong in /data in
+# /vendor/etc/pitykernel: recovery cannot write to the encrypted /data, so
+# v1.4's copies there were lost on reboot. setup.sh puts them in place at the
+# next boot. Never touches /data, dtbo, super or metadata.
+OUTFD="/proc/self/fd/$2"
+ZIP="$3"
+TMP=/tmp/pitykernel
+LOG=/tmp/pitykernel.log
+MP_OWNED=0
+MP_RESULT=""
+
+ui_print() {
+  echo "ui_print $1" > "$OUTFD"
+  echo "ui_print" > "$OUTFD"
+  echo "$1" >> "$LOG" 2>/dev/null
+}
+
+error() {
+  [ "$MP_OWNED" = "1" ] && [ -n "$MP_RESULT" ] && umount "$MP_RESULT" 2>/dev/null
+  ui_print "ERROR: $1"
+  exit 1
+}

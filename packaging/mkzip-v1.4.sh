@@ -37,7 +37,7 @@ cat > "$WORK/META-INF/com/google/android/updater-script" <<'EOF'
 #
 EOF
 
-cp "$HERE/update-binary" "$WORK/META-INF/com/google/android/update-binary"
+cp "$HERE/update-binary.v1.4" "$WORK/META-INF/com/google/android/update-binary"
 
 # Bundle the companion apps when they are available next to this script.
 # update-binary copies them to /sdcard and installs them on first boot.
