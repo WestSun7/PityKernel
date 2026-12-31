@@ -1,3 +1,92 @@
+# PityKernel, unofficial fork (v1.4-fork.1)
+
+An unofficial fork of [PityKernel](https://github.com/pipeprogamer89/PityKernel)
+v1.4 by **Pipe (@pipecitooficial)**, for the LG V50 ThinQ (`flashlmdd`) on
+LineageOS 24.0 / Android 17. The kernel, its features and the Manager app are
+Pipe's work; this fork only adds the fixes below. It is not made, checked or
+supported by Pipe, so please report problems with it here, not to them.
+
+[한국어](#한국어) · [Original README](#pitykernel)
+
+| Fixed | v1.4 | This fork |
+|---|---|---|
+| KernelSU's `ksud` at boot | Never started on Android 17, so modules, `service.d` scripts and Manager boot presets did not run | Starts at boot |
+| Install zip | KernelSU-Next, PityKernel Manager, `ksud` and `99pitykernel.sh` were lost on reboot, because recovery cannot write to the encrypted `/data` | The zip leaves them in `/vendor/etc/pitykernel`, and they are installed once Android is up |
+| Boot backup | Reported as saved to `/sdcard`, but lost on reboot | Only reported when it is really saved |
+| PityKernel Manager | Spanish only; "restart ZRAM" could leave zram off | Spanish, English, Korean; ZRAM and CPU/GPU limit fixes (1.3.0) |
+
+**Why `ksud` did not start.** KernelSU adds its start-up lines to the end of
+`init.rc` as init reads it. Android 17's init reads exactly as many bytes as
+`fstat()` reports, so it never reached them. KernelSU-Next already has a function
+that raises the reported size, `ksu_handle_newfstat_ret()`, but in v1.4 nothing
+called it. The fix is that call, in `fs/stat.c`.
+
+Against the v1.4 release, `sys_newfstat` is the only kernel function whose code
+changed, and the kernel configuration is the same.
+
+EROFS stays off, as in v1.4, so MindTheGapps 17's Play services does not work
+with this kernel.
+
+Known issue, unchanged from v1.4: the Manager's "pin critical threads" button
+calls `set_cpus_allowed_ptr()` inside `rcu_read_lock()`
+(`drivers/soc/qcom/tricluster.c`), which may cause kernel warnings.
+
+### Install
+
+For `lineage-24.0-20261230-UNOFFICIAL-flashlmdd` only.
+
+1. Keep your ROM's `boot.img` on the PC. Recovery lives in the same partition as
+   the kernel, so if the phone does not start, fastboot is the way back.
+2. `adb reboot sideload`, then `adb sideload PityKernel-v1.4-fork.1-flashlmdd-LineageOS-24.0.zip`.
+3. Reboot and unlock the phone. The apps and the tuning script are installed
+   about a minute later; the log is `/data/adb/pitykernel/setup.log`.
+
+To go back: `fastboot flash boot_a boot.img` or `boot_b`, whichever slot is
+active (`fastboot getvar current-slot`).
+
+The Manager here is `com.pitykernel.manager.ko` and installs beside Pipe's
+`com.pitykernel.manager`. Allow root for it in KernelSU-Next.
+
+### Build
+
+Clang/LLD 23.1.7 from [kernel.org](https://mirrors.edge.kernel.org/pub/tools/llvm/),
+with the commands in [Build from source](#build-from-source). Then
+[`packaging/mkzip-fork.sh`](packaging/mkzip-fork.sh) makes the zip.
+
+### 한국어
+
+Pipe(@pipecitooficial)님의 [PityKernel](https://github.com/pipeprogamer89/PityKernel)
+v1.4를 고친 **비공식 포크**입니다. LG V50 ThinQ(`flashlmdd`), LineageOS 24.0(안드로이드 17)용입니다.
+커널과 기능, Manager 앱은 Pipe님이 만들었고, 여기서는 아래 문제만 고쳤습니다.
+Pipe님이 만들거나 확인한 버전이 아니니, 이 버전의 문제는 Pipe님이 아니라 여기에 알려 주세요.
+
+| 고친 것 | v1.4 | 이 포크 |
+|---|---|---|
+| 부팅할 때 `ksud` | 안드로이드 17에서 한 번도 켜지지 않아 모듈, `service.d` 스크립트, Manager의 부팅 프리셋이 안 돌았음 | 부팅할 때 켜짐 |
+| 설치 zip | 리커버리가 암호화된 `/data`에 쓸 수 없어서 KernelSU-Next, PityKernel Manager, `ksud`, `99pitykernel.sh`가 재부팅하면 사라졌음 | `/vendor/etc/pitykernel`에 넣어 두고 안드로이드가 켜진 뒤 설치 |
+| 부트 백업 | `/sdcard`에 저장했다고 나오지만 재부팅하면 사라졌음 | 실제로 저장됐을 때만 저장했다고 표시 |
+| PityKernel Manager | 스페인어만 있고, ZRAM 다시 시작을 누르면 zram이 꺼진 채로 남을 수 있었음 | 스페인어, 영어, 한국어. ZRAM과 CPU/GPU 제한 버그 수정(1.3.0) |
+
+**`ksud`가 안 켜진 이유:** KernelSU는 init이 `init.rc`를 읽을 때 끝에 `ksud` 실행 줄을 붙입니다.
+안드로이드 17의 init은 `fstat()`이 알려 준 크기만큼만 읽어서 그 줄까지 가지 못했습니다.
+크기를 늘려 주는 함수는 KernelSU-Next에 이미 있지만, v1.4에는 그 함수를 부르는 곳이 없었습니다.
+`fs/stat.c`에서 부르게 했습니다.
+
+v1.4 배포판과 비교해 코드가 바뀐 커널 함수는 `sys_newfstat` 하나이고, 커널 설정은 같습니다.
+EROFS는 v1.4처럼 꺼져 있어서 MindTheGapps 17의 Play 서비스는 이 커널에서 동작하지 않습니다.
+
+**설치** (`lineage-24.0-20261230-UNOFFICIAL-flashlmdd` 전용)
+
+1. ROM의 `boot.img`를 PC에 준비합니다. 리커버리가 커널과 같은 파티션에 있어서, 폰이 안 켜지면 fastboot으로 되돌려야 합니다.
+2. `adb reboot sideload` 후 `adb sideload PityKernel-v1.4-fork.1-flashlmdd-LineageOS-24.0.zip`
+3. 재부팅하고 잠금을 풉니다. 1분쯤 뒤에 앱과 튜닝 스크립트가 설치됩니다. 기록은 `/data/adb/pitykernel/setup.log`에 남습니다.
+
+**되돌리기:** `fastboot getvar current-slot`으로 슬롯을 확인하고 `fastboot flash boot_a boot.img` 또는 `boot_b`.
+
+Manager 앱은 `com.pitykernel.manager.ko`라서 Pipe님의 원본 앱과 따로 설치됩니다. KernelSU-Next에서 루트를 허용해 주세요.
+
+---
+
 # PityKernel
 
 Custom **Linux 4.14.357-openela** kernel for the **LG V50 ThinQ (`flashlmdd`)**
