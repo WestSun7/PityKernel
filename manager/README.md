@@ -5,6 +5,20 @@ Companion Android app for **PityKernel** on the LG V50 (`flashlmdd`).
 The app only enables its controls when `uname -r` contains `PityKernel`, so it is safe
 to install on any device but will not touch stock kernels.
 
+## About this fork
+
+Unofficial fork of the PityKernel Manager by @pipecitooficial. It installs as
+`com.pitykernel.manager.ko`, next to the original app. Changes since 1.2.0:
+
+- Spanish, English and Korean, with a language setting.
+- *Restart ZRAM* sets the algorithm before the size, keeps sizes of 2 GiB and
+  above, and only reports success when swap is really back on.
+- CPU and GPU limits are written in an order the kernel accepts when the new
+  range does not overlap the current one.
+- Frequency and governor lists can go back to the value they started with.
+- The 675 MHz button is named after what it does (it raises the maximum) and
+  reports whether the kernel took it.
+
 ## Screenshots
 
 <p align="center">
@@ -33,6 +47,10 @@ to install on any device but will not touch stock kernels.
 - **PityKernel extras** (`System → PityKernel · extras`) — Adrenoboost,
   CAF CPU boost, devfreq GPU boost, Wakelock Blocker, Dynamic Fsync and
   tri-cluster info.
+
+- **Languages** — Spanish (default), English and Korean. The app follows the system
+  language; `System → Language` overrides it. To add another one, translate
+  `res/values/strings.xml` into `res/values-<tag>/` and list the tag in `Lang.java`.
 
 Root is required for writes (KernelSU-Next). Read-only views work without root.
 PityKernel v1.3 / Manager 1.2.0 has PSI disabled in the kernel, so the status
@@ -73,6 +91,7 @@ app/src/main/java/com/pitykernel/manager/
   Shell.java          su/sh command runner
   Presets.java        built-in tuning presets
   Ui.java             small view helpers
+  Lang.java           app language selection
 app/src/main/res/     icons, colors, strings, theme
 build.sh              SDK-only build + sign script
 ```

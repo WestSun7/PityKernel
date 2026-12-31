@@ -41,8 +41,9 @@ echo "== aapt2 link"
   --java "$OUT/gen" \
   --min-sdk-version 31 \
   --target-sdk-version 34 \
-  --version-code 3 \
-  --version-name 1.2.0 \
+  --version-code 5 \
+  --version-name 1.3.0 \
+  --rename-manifest-package com.pitykernel.manager.ko \
   "$OUT/res.zip"
 
 echo "== javac"

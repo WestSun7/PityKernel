@@ -91,7 +91,6 @@ public class MainActivity extends Activity {
     private SliderRow swappinessRow, watermarkRow;
     private Spinner zramAlgo;
     private TextView zramInfo;
-    private int zramDisksize = 0;
 
     private final LinkedHashMap<String, SliderRow> kcal = new LinkedHashMap<>();
     private final Runnable kcalApply = this::writeKcal;
@@ -109,22 +108,32 @@ public class MainActivity extends Activity {
     private boolean extrasLoading = false;
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Lang.wrap(base));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("tab", tab);
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("pity", MODE_PRIVATE);
         currentPreset = prefs.getInt("last_preset", 1);
         bootPreset = prefs.getInt("boot_preset", -1);
         buildShell();
-        selectTab(0);
+        selectTab(savedInstanceState != null ? savedInstanceState.getInt("tab", 0) : 0);
         checkRoot();
         h.postDelayed(ticker, 4000);
     }
 
     @Override
     protected void onDestroy() {
-        h.removeCallbacks(ticker);
-        h.removeCallbacks(kcalApply);
-        io.shutdownNow();
+        h.removeCallbacksAndMessages(null);
+        io.shutdown();
         super.onDestroy();
     }
 
@@ -158,7 +167,7 @@ public class MainActivity extends Activity {
         reloadView.setOnClickListener(v -> {
             loaded[tab] = false;
             showTab(tab);
-            Toast.makeText(this, "Nodos releídos", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.reloaded), Toast.LENGTH_SHORT).show();
         });
         header.addView(reloadView);
         root.addView(header, new LinearLayout.LayoutParams(
@@ -181,7 +190,8 @@ public class MainActivity extends Activity {
         navLabels = new TextView[4];
         int[] icons = {R.drawable.ic_nav_home, R.drawable.ic_nav_speed,
                 R.drawable.ic_nav_display, R.drawable.ic_nav_system};
-        String[] names = {"Inicio", "Rendimiento", "Pantalla", "Sistema"};
+        String[] names = {getString(R.string.nav_home), getString(R.string.nav_perf),
+                getString(R.string.nav_display), getString(R.string.nav_system)};
         for (int i = 0; i < 4; i++) {
             final int idx = i;
             LinearLayout item = Ui.v(this);
@@ -253,15 +263,19 @@ public class MainActivity extends Activity {
             h.post(() -> {
                 root = ok;
                 if (homeRoot != null) {
-                    homeRoot.setText(ok ? "Root: KernelSU-Next ✓" : "Root: no disponible (solo lectura)");
+                    homeRoot.setText(ok ? R.string.root_ok : R.string.root_missing);
                     homeRoot.setTextColor(ok ? Ui.OK : Ui.DANGER);
                 }
                 if (!ok && loaded[0]) {
-                    Toast.makeText(this, "Sin root: los controles quedan en solo lectura",
+                    Toast.makeText(this, getString(R.string.root_missing_toast),
                             Toast.LENGTH_LONG).show();
                 }
             });
         });
+    }
+
+    private String presetName(int id) {
+        return getString(Presets.NAMES[id]);
     }
 
     private void toast(String s) {
@@ -288,10 +302,10 @@ public class MainActivity extends Activity {
 
         LinearLayout card = Ui.card(this);
         LinearLayout row = Ui.h(this);
-        TextView t = Ui.title(this, "Estado del kernel");
+        TextView t = Ui.title(this, getString(R.string.kernel_status));
         row.addView(t, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        homeChip = Ui.chip(this, "comprobando…", Ui.DIM, Ui.SURFACE2);
+        homeChip = Ui.chip(this, getString(R.string.checking), Ui.DIM, Ui.SURFACE2);
         row.addView(homeChip);
         card.addView(row);
         homeKernel = Ui.caption(this, "uname -r: …");
@@ -300,12 +314,12 @@ public class MainActivity extends Activity {
         homeDevice = Ui.caption(this, "LG V50 ThinQ · flashlmdd");
         homeDevice.setPadding(0, Ui.dp(this, 3), 0, 0);
         card.addView(homeDevice);
-        homeRoot = Ui.caption(this, "Root: comprobando…");
+        homeRoot = Ui.caption(this, getString(R.string.root_checking));
         homeRoot.setPadding(0, Ui.dp(this, 3), 0, 0);
         card.addView(homeRoot);
         col.addView(card);
 
-        TextView sec = Ui.section(this, "Ahora mismo");
+        TextView sec = Ui.section(this, getString(R.string.right_now));
         col.addView(sec);
         LinearLayout row1 = Ui.h(this);
         LinearLayout c1 = statCard("CPU", "--");
@@ -337,7 +351,7 @@ public class MainActivity extends Activity {
         row2.addView(c4, half4);
         col.addView(row2);
 
-        col.addView(Ui.section(this, "Presets para flashlmdd"));
+        col.addView(Ui.section(this, getString(R.string.presets_title)));
         for (int i = 0; i < Presets.NAMES.length; i++) {
             final int id = i;
             LinearLayout pc = Ui.card(this);
@@ -345,16 +359,16 @@ public class MainActivity extends Activity {
             View dot = new View(this);
             dot.setBackground(Ui.round(Presets.ACCENTS[i], 4, this, 0));
             head.addView(dot, new LinearLayout.LayoutParams(Ui.dp(this, 8), Ui.dp(this, 8)));
-            TextView name = Ui.title(this, Presets.NAMES[i]);
+            TextView name = Ui.title(this, presetName(i));
             LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             nameLp.leftMargin = Ui.dp(this, 8);
             head.addView(name, nameLp);
-            TextView apply = Ui.chipButton(this, "Aplicar", false);
+            TextView apply = Ui.chipButton(this, getString(R.string.apply), false);
             apply.setOnClickListener(v -> applyPreset(id));
             head.addView(apply);
             pc.addView(head);
-            TextView desc = Ui.caption(this, Presets.DESCRIPTIONS[i]);
+            TextView desc = Ui.caption(this, getString(Presets.DESCRIPTIONS[i]));
             desc.setPadding(0, Ui.dp(this, 6), 0, 0);
             pc.addView(desc);
             col.addView(pc);
@@ -363,8 +377,8 @@ public class MainActivity extends Activity {
         LinearLayout boot = Ui.card(this);
         LinearLayout brow = Ui.h(this);
         LinearLayout bcol = Ui.v(this);
-        bcol.addView(Ui.tv(this, "Aplicar al iniciar", 14.5f, Ui.TEXT, true));
-        bootStatus = Ui.caption(this, "Sin script de arranque");
+        bcol.addView(Ui.tv(this, getString(R.string.apply_on_boot), 14.5f, Ui.TEXT, true));
+        bootStatus = Ui.caption(this, getString(R.string.boot_none));
         bcol.addView(bootStatus);
         brow.addView(bcol, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -379,12 +393,12 @@ public class MainActivity extends Activity {
         brow.addView(bootSwitch);
         boot.addView(brow);
         TextView bootHint = Ui.caption(this,
-                "Escribe el preset en /data/adb/service.d y se aplica 25 s después de cada arranque.");
+                getString(R.string.boot_hint));
         bootHint.setPadding(0, Ui.dp(this, 6), 0, 0);
         boot.addView(bootHint);
         col.addView(boot);
 
-        col.addView(Ui.section(this, "Nodos PityKernel"));
+        col.addView(Ui.section(this, getString(R.string.nodes_title)));
         LinearLayout nodes = Ui.card(this);
         nodeStatusBox = nodes;
         col.addView(nodes);
@@ -413,7 +427,7 @@ public class MainActivity extends Activity {
                 {"KGSL / Adreno 640", Kernel.GPU + "/max_clock_mhz"},
                 {"schedutil", Kernel.CPU_POLICIES[0] + "/scaling_governor"},
                 {"ZRAM", Kernel.ZRAM + "/comp_algorithm"},
-                {"Térmicas", Kernel.THERMAL}
+                {getString(R.string.node_thermal), Kernel.THERMAL}
         };
         for (String[] it : items) {
             boolean ok = new java.io.File(it[1]).exists();
@@ -426,7 +440,7 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lp.leftMargin = Ui.dp(this, 8);
             row.addView(name, lp);
-            row.addView(Ui.tv(this, ok ? "ok" : "ausente", 12,
+            row.addView(Ui.tv(this, getString(ok ? R.string.node_ok : R.string.node_missing), 12,
                     ok ? Ui.OK : Ui.DANGER, true));
             nodeStatusBox.addView(row);
         }
@@ -449,12 +463,12 @@ public class MainActivity extends Activity {
                 if (homeKernel == null) return;
                 boolean compat = rel.contains(Kernel.KERNEL_MARK);
                 homeKernel.setText("uname -r: " + rel);
-                homeChip.setText(compat ? "PityKernel ✓" : "kernel no compatible");
+                homeChip.setText(compat ? "PityKernel ✓" : getString(R.string.kernel_incompatible));
                 homeChip.setTextColor(compat ? 0xFF06201B : 0xFF2A0A0A);
                 homeChip.setBackground(Ui.round(compat ? Ui.PRIMARY : Ui.DANGER,
                         20, this, 0));
                 headerSub.setText(compat ? "LG V50 · flashlmdd · PityKernel"
-                        : "LG V50 · kernel no verificado");
+                        : getString(R.string.kernel_unverified));
 
                 double cpuTemp = 0;
                 for (Map.Entry<String, String> e : t.entrySet()) {
@@ -506,12 +520,13 @@ public class MainActivity extends Activity {
                         }
                     }
                 } else {
-                    stZram.setText("off");
+                    stZram.setText(getString(R.string.off));
                 }
                 if (bootStatus != null) {
                     bootStatus.setText(bootPreset >= 0
-                            ? "Activo · " + Presets.NAMES[Math.min(bootPreset, 2)]
-                            : "Sin script de arranque");
+                            ? getString(R.string.boot_active,
+                                    presetName(Math.min(bootPreset, 2)))
+                            : getString(R.string.boot_none));
                     bootStatus.setTextColor(bootPreset >= 0 ? Ui.PRIMARY : Ui.DIM);
                 }
             });
@@ -520,7 +535,7 @@ public class MainActivity extends Activity {
 
     private void zramInfoSet(TextView tv, long usedKb, long sizeKb) {
         if (tv != null) {
-            tv.setText(String.format(Locale.US, "%.1f / %.0f MB usados",
+            tv.setText(String.format(Locale.US, getString(R.string.zram_usage),
                     usedKb / 1024.0, sizeKb / 1024.0));
         }
     }
@@ -528,22 +543,23 @@ public class MainActivity extends Activity {
     private void applyPreset(int id) {
         android.util.Log.d("PityKM", "applyPreset id=" + id + " root=" + root);
         if (!root) {
-            toast("Necesitás root para aplicar presets");
+            toast(getString(R.string.need_root_presets));
             checkRoot();
             return;
         }
         currentPreset = id;
         prefs.edit().putInt("last_preset", id).apply();
-        toast("Aplicando " + Presets.NAMES[id] + "…");
+        toast(getString(R.string.preset_applying, presetName(id)));
         final String script = Presets.script(id);
         io.execute(() -> {
             Shell.Result r = Kernel.runScript(script);
             android.util.Log.d("PityKM", "preset result code=" + r.code + " out=" + r.out);
             h.post(() -> {
                 boolean ok = r.out.contains("PITY_OK");
-                toast(ok ? Presets.NAMES[id] + " aplicado"
-                        : "Error al aplicar: " + r.out.trim());
+                toast(ok ? getString(R.string.preset_applied, presetName(id))
+                        : getString(R.string.preset_error, r.out.trim()));
                 loaded[1] = false;
+                loaded[2] = false;
                 if (bootPreset >= 0) installBoot(id);
                 refreshHome();
             });
@@ -552,7 +568,7 @@ public class MainActivity extends Activity {
 
     private void installBoot(int preset) {
         if (!root) {
-            toast("Necesitás root");
+            toast(getString(R.string.need_root));
             if (bootSwitch != null) {
                 loading = true;
                 bootSwitch.setChecked(false);
@@ -575,11 +591,11 @@ public class MainActivity extends Activity {
             Shell.Result r = Kernel.su(cmd);
             h.post(() -> {
                 boolean ok = r.out.contains("PITY_BOOT_OK");
-                toast(ok ? "Preset al iniciar: " + Presets.NAMES[preset]
-                        : "No pude escribir service.d");
+                toast(ok ? getString(R.string.boot_preset_set, presetName(preset))
+                        : getString(R.string.boot_write_failed));
                 if (bootStatus != null) {
-                    bootStatus.setText(ok ? "Activo · " + Presets.NAMES[preset]
-                            : "Error al escribir el script");
+                    bootStatus.setText(ok ? getString(R.string.boot_active, presetName(preset))
+                            : getString(R.string.boot_script_error));
                     bootStatus.setTextColor(ok ? Ui.PRIMARY : Ui.DANGER);
                 }
             });
@@ -593,9 +609,9 @@ public class MainActivity extends Activity {
         io.execute(() -> {
             Kernel.su("rm -f " + Kernel.BOOT_SCRIPT + " " + Kernel.BOOT_DIR + "/preset.sh");
             h.post(() -> {
-                toast("Preset al iniciar desactivado");
+                toast(getString(R.string.boot_preset_off));
                 if (bootStatus != null) {
-                    bootStatus.setText("Sin script de arranque");
+                    bootStatus.setText(getString(R.string.boot_none));
                     bootStatus.setTextColor(Ui.DIM);
                 }
             });
@@ -624,7 +640,7 @@ public class MainActivity extends Activity {
 
             LinearLayout govRow = Ui.h(this);
             govRow.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 2));
-            govRow.addView(Ui.tv(this, "Governor", 13, Ui.DIM, false),
+            govRow.addView(Ui.tv(this, getString(R.string.governor), 13, Ui.DIM, false),
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             cpuGov[idx] = spinner(new String[]{"schedutil"}, 0);
             govRow.addView(cpuGov[idx], new LinearLayout.LayoutParams(Ui.dp(this, 170),
@@ -633,15 +649,15 @@ public class MainActivity extends Activity {
 
             int len = CPU_FREQS[i].length;
             int minIdx = 0, maxIdx = len - 1;
-            cpuMin[i] = new SliderRow("Mínima", len - 1, minIdx,
+            cpuMin[i] = new SliderRow(getString(R.string.freq_min), len - 1, minIdx,
                     p -> String.format(Locale.US, "%.2f GHz", CPU_FREQS[idx][p] / 1000000.0));
-            cpuMax[i] = new SliderRow("Máxima", len - 1, maxIdx,
+            cpuMax[i] = new SliderRow(getString(R.string.freq_max), len - 1, maxIdx,
                     p -> String.format(Locale.US, "%.2f GHz", CPU_FREQS[idx][p] / 1000000.0));
             cpuMin[idx].onCommit = p -> {
                 int m = cpuMax[idx].bar.getProgress();
                 if (p > m) {
                     cpuMax[idx].setProgress(p);
-                    writeCpuFreq(idx, CPU_FREQS[idx][p], null);
+                    writeCpuFreq(idx, CPU_FREQS[idx][p], CPU_FREQS[idx][p]);
                 } else {
                     writeCpuFreq(idx, CPU_FREQS[idx][p], null);
                 }
@@ -650,8 +666,10 @@ public class MainActivity extends Activity {
                 int mn = cpuMin[idx].bar.getProgress();
                 if (p < mn) {
                     cpuMin[idx].setProgress(p);
+                    writeCpuFreq(idx, CPU_FREQS[idx][p], CPU_FREQS[idx][p]);
+                } else {
+                    writeCpuFreq(idx, null, CPU_FREQS[idx][p]);
                 }
-                writeCpuFreq(idx, null, CPU_FREQS[idx][p]);
             };
             card.addView(cpuMin[i].root);
             card.addView(cpuMax[i].root);
@@ -660,12 +678,12 @@ public class MainActivity extends Activity {
 
         col.addView(Ui.section(this, "GPU · Adreno 640"));
         LinearLayout gpu = Ui.card(this);
-        gpuInfo = Ui.tv(this, "leyendo…", 12.5f, Ui.DIM, false);
+        gpuInfo = Ui.tv(this, getString(R.string.reading), 12.5f, Ui.DIM, false);
         gpu.addView(gpuInfo);
 
         LinearLayout grow = Ui.h(this);
         grow.setPadding(0, Ui.dp(this, 10), 0, 0);
-        grow.addView(Ui.tv(this, "Governor", 13, Ui.DIM, false),
+        grow.addView(Ui.tv(this, getString(R.string.governor), 13, Ui.DIM, false),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         gpuGov = spinner(new String[]{"msm-adreno-tz"}, 0);
         grow.addView(gpuGov, new LinearLayout.LayoutParams(Ui.dp(this, 170),
@@ -674,7 +692,7 @@ public class MainActivity extends Activity {
 
         LinearLayout mrow = Ui.h(this);
         mrow.setPadding(0, Ui.dp(this, 8), 0, 0);
-        mrow.addView(Ui.tv(this, "Frecuencia máxima", 13, Ui.DIM, false),
+        mrow.addView(Ui.tv(this, getString(R.string.gpu_freq_max), 13, Ui.DIM, false),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         String[] gpuNames = new String[GPU_FREQS.length];
         for (int i = 0; i < GPU_FREQS.length; i++) gpuNames[i] = GPU_FREQS[i] + " MHz";
@@ -685,7 +703,7 @@ public class MainActivity extends Activity {
 
         LinearLayout nrow = Ui.h(this);
         nrow.setPadding(0, Ui.dp(this, 8), 0, 0);
-        nrow.addView(Ui.tv(this, "Frecuencia mínima", 13, Ui.DIM, false),
+        nrow.addView(Ui.tv(this, getString(R.string.gpu_freq_min), 13, Ui.DIM, false),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         String[] gpuNamesRev = new String[GPU_FREQS.length];
         for (int i = 0; i < GPU_FREQS.length; i++)
@@ -695,16 +713,16 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         gpu.addView(nrow);
 
-        TextView force = Ui.button(this, "Fijar GPU a 675 MHz", true);
+        TextView force = Ui.button(this, getString(R.string.gpu_force), true);
         force.setOnClickListener(v -> {
-            if (!root) { toast("Necesitás root"); return; }
+            if (!root) { toast(getString(R.string.need_root)); return; }
             io.execute(() -> {
                 Shell.Result r = Kernel.su(
                         "echo 675 > " + Kernel.GPU + "/max_clock_mhz; "
                                 + "echo 675000000 > " + Kernel.GPU_DEVFREQ + "/max_freq; "
-                                + "echo 675");
+                                + "echo now=$(cat " + Kernel.GPU + "/max_clock_mhz)");
                 h.post(() -> {
-                    toast(r.out.contains("675") ? "GPU a 675 MHz" : "No se pudo fijar");
+                    toast(r.out.contains("now=675") ? getString(R.string.gpu_forced) : getString(R.string.gpu_force_failed));
                     gpuMaxSpin.setSelection(0);
                     refreshPerf();
                 });
@@ -716,7 +734,7 @@ public class MainActivity extends Activity {
         gpu.addView(force, forceLp);
         col.addView(gpu);
 
-        col.addView(Ui.section(this, "Memoria y ZRAM"));
+        col.addView(Ui.section(this, getString(R.string.memory_title)));
         LinearLayout mem = Ui.card(this);
         swappinessRow = new SliderRow("Swappiness",
                 Presets.SWAPPINESS_DEFAULT, Presets.SWAPPINESS_DEFAULT, p -> p + " %");
@@ -733,16 +751,16 @@ public class MainActivity extends Activity {
 
         LinearLayout zrow = Ui.h(this);
         zrow.setPadding(0, Ui.dp(this, 8), 0, 0);
-        zrow.addView(Ui.tv(this, "Compresión ZRAM", 13, Ui.DIM, false),
+        zrow.addView(Ui.tv(this, getString(R.string.zram_compression), 13, Ui.DIM, false),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         zramAlgo = spinner(new String[]{"lz4"}, 0);
         zrow.addView(zramAlgo, new LinearLayout.LayoutParams(Ui.dp(this, 140),
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         mem.addView(zrow);
-        zramInfo = Ui.caption(this, "ZRAM: leyendo…");
+        zramInfo = Ui.caption(this, getString(R.string.zram_reading));
         zramInfo.setPadding(0, Ui.dp(this, 8), 0, 0);
         mem.addView(zramInfo);
-        TextView reset = Ui.button(this, "Reiniciar ZRAM con este algoritmo", false);
+        TextView reset = Ui.button(this, getString(R.string.zram_restart_button), false);
         LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         resetLp.topMargin = Ui.dp(this, 12);
@@ -751,21 +769,16 @@ public class MainActivity extends Activity {
         col.addView(mem);
 
         TextView hint = Ui.caption(this,
-                "PityKernel trae lz4/lz4hc/zstd. schedutil lo maneja perfd: "
-                        + "acá sólo se ajustan topes y el down_rate_limit.");
+                getString(R.string.perf_hint));
         hint.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
         col.addView(hint);
         return sv;
     }
 
     private void writeCpuFreq(int idx, Integer min, Integer max) {
-        if (!root) { toast("Necesitás root"); return; }
-        StringBuilder s = new StringBuilder();
-        if (max != null) s.append("echo ").append(max).append(" > ")
-                .append(Kernel.CPU_POLICIES[idx]).append("/scaling_max_freq; ");
-        if (min != null) s.append("echo ").append(min).append(" > ")
-                .append(Kernel.CPU_POLICIES[idx]).append("/scaling_min_freq; ");
-        final String cmd = s.toString();
+        if (!root) { toast(getString(R.string.need_root)); return; }
+        final String cmd = Presets.limits(Kernel.CPU_POLICIES[idx] + "/scaling_min_freq",
+                Kernel.CPU_POLICIES[idx] + "/scaling_max_freq", min, max);
         io.execute(() -> Kernel.su(cmd));
     }
 
@@ -792,7 +805,6 @@ public class MainActivity extends Activity {
             paths.add(Kernel.SWAPPINESS);
             paths.add(Kernel.WATERMARK);
             paths.add(Kernel.ZRAM + "/comp_algorithm");
-            paths.add(Kernel.ZRAM + "/disksize");
             paths.add("/proc/swaps");
             Map<String, String> m = Kernel.readMany(paths.toArray(new String[0]));
             h.post(() -> populatePerf(m));
@@ -810,13 +822,14 @@ public class MainActivity extends Activity {
             if (sp != null) {
                 setSpinner(sp, govs, gov);
                 final int policy = i;
-                final String active = gov;
+                final int[] last = {sp.getSelectedItemPosition()};
                 sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                     @Override
                     public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                         String g = (String) p.getItemAtPosition(pos);
-                        if (g == null || g.equals(active)) return;
-                        if (!root) { toast("Necesitás root"); return; }
+                        if (g == null || pos == last[0]) return;
+                        last[0] = pos;
+                        if (!root) { toast(getString(R.string.need_root)); return; }
                         io.execute(() -> Kernel.su("echo " + g + " > "
                                 + Kernel.CPU_POLICIES[policy] + "/scaling_governor"));
                         toast("CPU " + (policy + 1) + ": " + g);
@@ -862,7 +875,6 @@ public class MainActivity extends Activity {
                 .matcher(algos);
         if (mt.find()) cur = mt.group(1);
         setSpinner(zramAlgo, list, cur);
-        zramDisksize = Kernel.parseInt(m.get(Kernel.ZRAM + "/disksize"), 0);
         String swaps = m.getOrDefault("/proc/swaps", "");
         String[] lines = swaps.split("\n");
         if (lines.length > 1) {
@@ -875,45 +887,52 @@ public class MainActivity extends Activity {
         }
         loading = false;
 
-        final String gpuGovNow = m.getOrDefault(Kernel.GPU_DEVFREQ + "/governor",
-                "msm-adreno-tz").trim();
         if (gpuGov != null) {
+            final int[] last = {gpuGov.getSelectedItemPosition()};
             gpuGov.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override
                 public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                     String g = (String) p.getItemAtPosition(pos);
-                    if (g == null || g.equals(gpuGovNow)) return;
+                    if (g == null || pos == last[0]) return;
+                    last[0] = pos;
+                    if (!root) { toast(getString(R.string.need_root)); return; }
                     io.execute(() -> Kernel.su("echo " + g + " > "
                             + Kernel.GPU_DEVFREQ + "/governor"));
-                    toast("GPU governor: " + g);
+                    toast(getString(R.string.gpu_governor_set, g));
                 }
                 @Override public void onNothingSelected(AdapterView<?> p) { }
             });
         }
         if (gpuMaxSpin != null) {
+            final int[] last = {gpuMaxSpin.getSelectedItemPosition()};
             gpuMaxSpin.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override
                 public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                     int mhz = GPU_FREQS[pos];
-                    if (mhz == maxMhz) return;
+                    if (pos == last[0]) return;
+                    last[0] = pos;
+                    if (!root) { toast(getString(R.string.need_root)); return; }
                     io.execute(() -> Kernel.su("echo " + mhz + " > " + Kernel.GPU
                             + "/max_clock_mhz; echo " + (mhz * 1000000L) + " > "
                             + Kernel.GPU_DEVFREQ + "/max_freq"));
-                    toast("GPU máx: " + mhz + " MHz");
+                    toast(getString(R.string.gpu_max_set, mhz));
                 }
                 @Override public void onNothingSelected(AdapterView<?> p) { }
             });
         }
         if (gpuMinSpin != null) {
+            final int[] last = {gpuMinSpin.getSelectedItemPosition()};
             gpuMinSpin.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override
                 public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                     int mhz = GPU_FREQS[GPU_FREQS.length - 1 - pos];
-                    if (mhz == minMhz) return;
+                    if (pos == last[0]) return;
+                    last[0] = pos;
+                    if (!root) { toast(getString(R.string.need_root)); return; }
                     io.execute(() -> Kernel.su("echo " + mhz + " > " + Kernel.GPU
                             + "/min_clock_mhz; echo " + (mhz * 1000000L) + " > "
                             + Kernel.GPU_DEVFREQ + "/min_freq"));
-                    toast("GPU mín: " + mhz + " MHz");
+                    toast(getString(R.string.gpu_min_set, mhz));
                 }
                 @Override public void onNothingSelected(AdapterView<?> p) { }
             });
@@ -921,26 +940,21 @@ public class MainActivity extends Activity {
     }
 
     private void confirmZram() {
-        if (!root) { toast("Necesitás root"); return; }
+        if (!root) { toast(getString(R.string.need_root)); return; }
         String algo = (String) zramAlgo.getSelectedItem();
         new AlertDialog.Builder(this)
-                .setTitle("Reiniciar ZRAM")
-                .setMessage("Se vacía la swap comprimida (las apps abiertas pueden "
-                        + "recargarse) y se vuelve a montar con " + algo + ".")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Reiniciar", (d, w) -> {
-                    String cmd = "swapoff /dev/block/zram0 2>/dev/null; "
-                            + "echo 1 > " + Kernel.ZRAM + "/reset; "
-                            + (zramDisksize > 0 ? "echo " + zramDisksize + " > "
-                            + Kernel.ZRAM + "/disksize; " : "")
-                            + "echo " + algo + " > " + Kernel.ZRAM + "/comp_algorithm; "
-                            + "mkswap /dev/block/zram0 >/dev/null 2>&1; "
-                            + "swapon /dev/block/zram0; echo PITY_ZRAM_OK";
+                .setTitle(getString(R.string.zram_restart_title))
+                .setMessage(getString(R.string.zram_restart_message, algo))
+                .setNegativeButton(getString(R.string.cancel), null)
+                .setPositiveButton(getString(R.string.restart), (d, w) -> {
+                    final String cmd = Presets.zramScript(algo);
                     io.execute(() -> {
                         Shell.Result r = Kernel.su(cmd);
                         h.post(() -> {
-                            toast(r.out.contains("PITY_ZRAM_OK") ? "ZRAM lista con " + algo
-                                    : "No se pudo reiniciar ZRAM");
+                            toast(r.out.contains("PITY_ZRAM_OK")
+                                    ? getString(R.string.zram_ready, algo)
+                                    : getString(r.out.contains("PITY_ZRAM_BUSY")
+                                            ? R.string.zram_busy : R.string.zram_failed));
                             refreshPerf();
                         });
                     });
@@ -957,19 +971,18 @@ public class MainActivity extends Activity {
         sv.addView(col);
 
         LinearLayout intro = Ui.card(this);
-        intro.addView(Ui.title(this, "KCAL · pantalla P-OLED"));
+        intro.addView(Ui.title(this, getString(R.string.kcal_title)));
         TextView sub = Ui.caption(this,
-                "Ganancias RGB 0–2047 (256 neutro). Saturación, valor y contraste "
-                        + "0–511 (255 neutro). Se aplica en vivo al bloque DSPP.");
+                getString(R.string.kcal_intro));
         sub.setPadding(0, Ui.dp(this, 6), 0, 0);
         intro.addView(sub);
         col.addView(intro);
 
         LinearLayout rgb = Ui.card(this);
-        rgb.addView(Ui.title(this, "Canales"));
-        kcal.put("red", new SliderRow("Rojo", 2047, 256, String::valueOf));
-        kcal.put("green", new SliderRow("Verde", 2047, 256, String::valueOf));
-        kcal.put("blue", new SliderRow("Azul", 2047, 256, String::valueOf));
+        rgb.addView(Ui.title(this, getString(R.string.channels)));
+        kcal.put("red", new SliderRow(getString(R.string.red), 2047, 256, String::valueOf));
+        kcal.put("green", new SliderRow(getString(R.string.green), 2047, 256, String::valueOf));
+        kcal.put("blue", new SliderRow(getString(R.string.blue), 2047, 256, String::valueOf));
         for (SliderRow r : kcal.values()) {
             r.onChange = v -> scheduleKcal();
             rgb.addView(r.root);
@@ -977,10 +990,10 @@ public class MainActivity extends Activity {
         col.addView(rgb);
 
         LinearLayout tone = Ui.card(this);
-        tone.addView(Ui.title(this, "Tono"));
-        kcal.put("sat", new SliderRow("Saturación", 511, 255, String::valueOf));
-        kcal.put("val", new SliderRow("Valor", 511, 255, String::valueOf));
-        kcal.put("con", new SliderRow("Contraste", 511, 255, String::valueOf));
+        tone.addView(Ui.title(this, getString(R.string.tone)));
+        kcal.put("sat", new SliderRow(getString(R.string.saturation), 511, 255, String::valueOf));
+        kcal.put("val", new SliderRow(getString(R.string.value), 511, 255, String::valueOf));
+        kcal.put("con", new SliderRow(getString(R.string.contrast), 511, 255, String::valueOf));
         for (String k : new String[]{"sat", "val", "con"}) {
             SliderRow r = kcal.get(k);
             r.onChange = v -> scheduleKcal();
@@ -989,14 +1002,14 @@ public class MainActivity extends Activity {
         col.addView(tone);
 
         LinearLayout presets = Ui.card(this);
-        presets.addView(Ui.title(this, "Atmósferas"));
+        presets.addView(Ui.title(this, getString(R.string.moods)));
         LinearLayout chips = Ui.h(this);
         chips.setPadding(0, Ui.dp(this, 8), 0, 0);
         String[][] defs = {
-                {"Neutro", "256,256,256,255,255,255"},
-                {"Cálido", "300,250,220,270,255,260"},
-                {"Frío", "220,250,300,260,255,255"},
-                {"Vívido", "270,256,250,300,280,270"}
+                {getString(R.string.mood_neutral), "256,256,256,255,255,255"},
+                {getString(R.string.mood_warm), "300,250,220,270,255,260"},
+                {getString(R.string.mood_cool), "220,250,300,260,255,255"},
+                {getString(R.string.mood_vivid), "270,256,250,300,280,270"}
         };
         for (String[] d : defs) {
             TextView b = Ui.chipButton(this, d[0], false);
@@ -1008,10 +1021,10 @@ public class MainActivity extends Activity {
             chips.addView(b);
         }
         presets.addView(chips);
-        kcalStatus = Ui.caption(this, "Esperando cambios…");
+        kcalStatus = Ui.caption(this, getString(R.string.kcal_waiting));
         kcalStatus.setPadding(0, Ui.dp(this, 10), 0, 0);
         presets.addView(kcalStatus);
-        TextView reset = Ui.button(this, "Restablecer color", false);
+        TextView reset = Ui.button(this, getString(R.string.kcal_reset), false);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.topMargin = Ui.dp(this, 10);
@@ -1020,8 +1033,7 @@ public class MainActivity extends Activity {
         col.addView(presets);
 
         TextView note = Ui.caption(this,
-                "Con todo en neutro el driver no toca el hardware. Si el panel se ve "
-                        + "raro, volvé a Neutro.");
+                getString(R.string.kcal_note));
         note.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
         col.addView(note);
         return sv;
@@ -1035,7 +1047,7 @@ public class MainActivity extends Activity {
     private void writeKcal() {
         if (!root) {
             if (kcalStatus != null) {
-                kcalStatus.setText("Sin root: no se puede escribir KCAL");
+                kcalStatus.setText(getString(R.string.kcal_no_root));
                 kcalStatus.setTextColor(Ui.DANGER);
             }
             return;
@@ -1057,9 +1069,10 @@ public class MainActivity extends Activity {
             h.post(() -> {
                 if (kcalStatus != null) {
                     boolean ok = r.out.contains("PITY_KCAL_OK");
-                    kcalStatus.setText(ok ? "Aplicado · R" + red + " G" + green + " B" + blue
-                            + " · S" + sat + " V" + val + " C" + con
-                            : "KCAL no disponible en este kernel");
+                    kcalStatus.setText(ok ? getString(R.string.kcal_applied,
+                            "R" + red + " G" + green + " B" + blue
+                                    + " · S" + sat + " V" + val + " C" + con)
+                            : getString(R.string.kcal_unavailable));
                     kcalStatus.setTextColor(ok ? Ui.OK : Ui.DANGER);
                 }
             });
@@ -1107,13 +1120,13 @@ public class MainActivity extends Activity {
         sv.addView(col);
 
         LinearLayout info = Ui.card(this);
-        info.addView(Ui.title(this, "Dispositivo y kernel"));
-        sysInfo = Ui.tv(this, "leyendo…", 12.5f, Ui.DIM, false);
+        info.addView(Ui.title(this, getString(R.string.device_kernel)));
+        sysInfo = Ui.tv(this, getString(R.string.reading), 12.5f, Ui.DIM, false);
         sysInfo.setPadding(0, Ui.dp(this, 6), 0, 0);
         info.addView(sysInfo);
         col.addView(info);
 
-        col.addView(Ui.section(this, "Sensores térmicos"));
+        col.addView(Ui.section(this, getString(R.string.thermal_sensors)));
         LinearLayout therm = Ui.card(this);
         for (String key : THERMAL_KEYS) {
             LinearLayout row = Ui.h(this);
@@ -1127,18 +1140,17 @@ public class MainActivity extends Activity {
         }
         col.addView(therm);
 
-        col.addView(Ui.section(this, "Tuning schedutil"));
+        col.addView(Ui.section(this, getString(R.string.schedutil_tuning)));
         LinearLayout tune = Ui.card(this);
         TextView desc = Ui.caption(this,
-                "down_rate_limit_us: cuánto tarda cada clúster en bajar de frecuencia. "
-                        + "Subirlo reduce micro-stutter; el up lo maneja perfd.");
+                getString(R.string.down_rate_desc));
         tune.addView(desc);
         for (int i = 0; i < 3; i++) {
             final int idx = i;
-            downRate[i] = new SliderRow("CPU " + (i + 1) + " · bajada", 100000, 30000,
+            downRate[i] = new SliderRow(getString(R.string.down_rate_label, i + 1), 100000, 30000,
                     p -> p + " µs");
             downRate[i].onCommit = p -> {
-                if (!root) { toast("Necesitás root"); return; }
+                if (!root) { toast(getString(R.string.need_root)); return; }
                 io.execute(() -> Kernel.su("echo " + p + " > "
                         + Kernel.CPU_POLICIES[idx] + "/schedutil/down_rate_limit_us"));
             };
@@ -1146,13 +1158,13 @@ public class MainActivity extends Activity {
         }
         col.addView(tune);
 
-        col.addView(Ui.section(this, "PityKernel · extras"));
+        col.addView(Ui.section(this, getString(R.string.extras_title)));
         buildExtras(col);
 
         LinearLayout boot = Ui.card(this);
         LinearLayout brow = Ui.h(this);
         LinearLayout bcol = Ui.v(this);
-        bcol.addView(Ui.tv(this, "Script de arranque", 14.5f, Ui.TEXT, true));
+        bcol.addView(Ui.tv(this, getString(R.string.boot_script), 14.5f, Ui.TEXT, true));
         systemBoot = Ui.caption(this, "—");
         bcol.addView(systemBoot);
         brow.addView(bcol, new LinearLayout.LayoutParams(0,
@@ -1169,22 +1181,23 @@ public class MainActivity extends Activity {
         boot.addView(brow);
         col.addView(boot);
 
+        col.addView(buildLanguage());
+
         LinearLayout about = Ui.card(this);
-        about.addView(Ui.title(this, "Acerca de"));
+        about.addView(Ui.title(this, getString(R.string.about)));
         TextView a = Ui.caption(this,
-                "PityKernel Manager 1.2 · por pipecitooficial · app propia basada en la arquitectura de "
-                        + "RvKernel-Manager (GPLv3). Adaptada a los nodos de PityKernel "
-                        + "4.14.357-openela para LG V50 (flashlmdd). No modifica el kernel.");
+                getString(R.string.about_text));
         a.setPadding(0, Ui.dp(this, 6), 0, 0);
         about.addView(a);
         col.addView(about);
 
-        TextView reboot = Ui.button(this, "Reiniciar", false);
+        TextView reboot = Ui.button(this, getString(R.string.reboot), false);
         reboot.setTextColor(Ui.DANGER);
         reboot.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("Reiniciar")
-                .setItems(new String[]{"Sistema", "Recovery"}, (d, which) -> {
-                    if (!root) { toast("Necesitás root"); return; }
+                .setTitle(getString(R.string.reboot))
+                .setItems(new String[]{getString(R.string.reboot_system),
+                        getString(R.string.reboot_recovery)}, (d, which) -> {
+                    if (!root) { toast(getString(R.string.need_root)); return; }
                     io.execute(() -> Kernel.su(which == 0
                             ? "svc power reboot" : "reboot recovery"));
                 }).show());
@@ -1192,18 +1205,44 @@ public class MainActivity extends Activity {
         return sv;
     }
 
+    // --------------------------------------------------------------- language
+
+    private View buildLanguage() {
+        LinearLayout card = Ui.card(this);
+        LinearLayout row = Ui.h(this);
+        row.addView(Ui.tv(this, getString(R.string.language), 14.5f, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String[] names = Lang.NAMES.clone();
+        names[0] = getString(R.string.language_auto);
+        final int current = Lang.index(this);
+        Spinner sp = spinner(names, current);
+        sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
+                if (pos == current) return;
+                Lang.save(MainActivity.this, pos);
+                // Detras de lo que haya en cola: no cortar un comando de root a medias.
+                io.execute(() -> h.post(MainActivity.this::recreate));
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        row.addView(sp, new LinearLayout.LayoutParams(Ui.dp(this, 190),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(row);
+        return card;
+    }
+
     // ------------------------------------------------------- pitykernel extras
 
     private void buildExtras(LinearLayout col) {
         // GPU / CPU boosts
         LinearLayout boost = Ui.card(this);
-        boost.addView(Ui.title(this, "Boosts"));
+        boost.addView(Ui.title(this, getString(R.string.boosts)));
 
         LinearLayout ar = Ui.h(this);
         ar.setPadding(0, Ui.dp(this, 8), 0, 0);
         ar.addView(Ui.tv(this, "Adrenoboost", 13, Ui.DIM, false),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        adrenoBoostSpin = spinner(new String[]{"0 · libre", "1", "2", "3"}, 0);
+        adrenoBoostSpin = spinner(new String[]{getString(R.string.adrenoboost_free), "1", "2", "3"}, 0);
         adrenoBoostSpin.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
                 if (extrasLoading || !root) return;
@@ -1215,30 +1254,30 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         boost.addView(ar);
 
-        cpuBoostMsRow = new SliderRow("CPU input boost · duración", 500, 0, p -> p + " ms");
+        cpuBoostMsRow = new SliderRow(getString(R.string.cpu_boost_duration), 500, 0, p -> p + " ms");
         cpuBoostMsRow.onCommit = p -> { if (root) Kernel.write(Kernel.CPU_BOOST_MS, p); };
         boost.addView(cpuBoostMsRow.root);
 
-        TextView cpuBoostBtn = Ui.button(this, "Activar CPU input boost", false);
+        TextView cpuBoostBtn = Ui.button(this, getString(R.string.cpu_boost_enable), false);
         LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cblp.topMargin = Ui.dp(this, 10);
         boost.addView(cpuBoostBtn, cblp);
         cpuBoostBtn.setOnClickListener(v -> {
-            if (!root) { toast("Necesitás root"); return; }
+            if (!root) { toast(getString(R.string.need_root)); return; }
             io.execute(() -> Kernel.su("echo '0:1209600 1:1209600 2:1209600 3:1209600 "
                     + "4:1804800 5:1804800 6:1804800 7:2419200' > " + Kernel.CPU_BOOST_FREQ));
-            toast("CPU boost configurado");
+            toast(getString(R.string.cpu_boost_set));
         });
 
-        devfreqBoostFreqRow = new SliderRow("GPU devfreq boost · piso", 675, 499,
-                p -> p == 0 ? "off" : p + " MHz");
+        devfreqBoostFreqRow = new SliderRow(getString(R.string.gpu_boost_floor), 675, 499,
+                p -> p == 0 ? getString(R.string.off) : p + " MHz");
         devfreqBoostFreqRow.onCommit = p -> {
             if (root) Kernel.write(Kernel.DEVFREQ_BOOST_FREQ, (long) p * 1000000L);
         };
         boost.addView(devfreqBoostFreqRow.root);
 
-        devfreqBoostMsRow = new SliderRow("GPU devfreq boost · duración", 500, 80,
+        devfreqBoostMsRow = new SliderRow(getString(R.string.gpu_boost_duration), 500, 80,
                 p -> p + " ms");
         devfreqBoostMsRow.onCommit = p -> { if (root) Kernel.write(Kernel.DEVFREQ_BOOST_MS, p); };
         boost.addView(devfreqBoostMsRow.root);
@@ -1247,14 +1286,14 @@ public class MainActivity extends Activity {
         // Wakelock blocker
         LinearLayout wl = Ui.card(this);
         wl.addView(Ui.title(this, "Wakelock Blocker v1.1.0"));
-        wlBlockerInfo = Ui.caption(this, "leyendo…");
+        wlBlockerInfo = Ui.caption(this, getString(R.string.reading));
         wlBlockerInfo.setPadding(0, Ui.dp(this, 6), 0, 0);
         wl.addView(wlBlockerInfo);
         LinearLayout wlRow = Ui.h(this);
         wlRow.setPadding(0, Ui.dp(this, 10), 0, 0);
-        TextView wlSoft = Ui.chipButton(this, "bloquear scan WiFi", false);
+        TextView wlSoft = Ui.chipButton(this, getString(R.string.wl_block_wifi), false);
         wlSoft.setOnClickListener(v -> writeWl("wlan_pno_wl;wlan_extscan_wl"));
-        TextView wlClear = Ui.chipButton(this, "no bloquear", false);
+        TextView wlClear = Ui.chipButton(this, getString(R.string.wl_block_none), false);
         wlClear.setOnClickListener(v -> writeWl("none"));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1269,7 +1308,7 @@ public class MainActivity extends Activity {
         LinearLayout fr = Ui.h(this);
         LinearLayout fc = Ui.v(this);
         fc.addView(Ui.tv(this, "Dynamic Fsync", 14.5f, Ui.TEXT, true));
-        fc.addView(Ui.caption(this, "Apagado por defecto: el fsync normal protege /data."));
+        fc.addView(Ui.caption(this, getString(R.string.dyn_fsync_desc)));
         fr.addView(fc, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         dynFsyncSwitch = new Switch(this);
@@ -1286,36 +1325,36 @@ public class MainActivity extends Activity {
         // Tri-cluster
         LinearLayout tri = Ui.card(this);
         tri.addView(Ui.title(this, "Tri-cluster · cpumasks"));
-        triClusterInfo = Ui.caption(this, "leyendo…");
+        triClusterInfo = Ui.caption(this, getString(R.string.reading));
         triClusterInfo.setPadding(0, Ui.dp(this, 6), 0, 0);
         tri.addView(triClusterInfo);
-        TextView pin = Ui.button(this, "Fijar hilos críticos a big+Prime", false);
+        TextView pin = Ui.button(this, getString(R.string.pin_threads), false);
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.topMargin = Ui.dp(this, 10);
         tri.addView(pin, plp);
         pin.setOnClickListener(v -> {
-            if (!root) { toast("Necesitás root"); return; }
+            if (!root) { toast(getString(R.string.need_root)); return; }
             io.execute(() -> Kernel.write(Kernel.TRI_AFFINITY, 1));
-            toast("Afinidad aplicada a hilos críticos");
+            toast(getString(R.string.pin_threads_done));
         });
         col.addView(tri);
     }
 
     private void writeWl(String list) {
-        if (!root) { toast("Necesitás root"); return; }
+        if (!root) { toast(getString(R.string.need_root)); return; }
         io.execute(() -> Kernel.su("echo '" + list + "' > " + Kernel.WL_BLOCKER));
         h.postDelayed(this::refreshSystem, 400);
-        toast("Wakelock blocker actualizado");
+        toast(getString(R.string.wl_updated));
     }
 
     private void refreshExtras(Map<String, String> m) {
         String wl = m.get(Kernel.WL_BLOCKER);
         if (wlBlockerInfo != null) {
-            wlBlockerInfo.setText("Lista usuario: "
-                    + (wl == null || wl.trim().isEmpty() || wl.trim().equals("none")
-                    ? "ninguna" : wl.trim())
-                    + "\nVersión: " + m.getOrDefault(Kernel.WL_BLOCKER_VERSION, "—"));
+            wlBlockerInfo.setText(getString(R.string.wl_info,
+                    wl == null || wl.trim().isEmpty() || wl.trim().equals("none")
+                            ? getString(R.string.wl_none) : wl.trim(),
+                    m.getOrDefault(Kernel.WL_BLOCKER_VERSION, "—")));
         }
         String little = m.getOrDefault(Kernel.TRI_LITTLE, "—");
         String big = m.getOrDefault(Kernel.TRI_BIG, "—");
@@ -1362,12 +1401,11 @@ public class MainActivity extends Activity {
                     : new java.io.File(Kernel.BOOT_SCRIPT).exists();
             h.post(() -> {
                 if (sysInfo != null) {
-                    sysInfo.setText("Kernel: " + Kernel.release()
-                            + "\nDispositivo: " + Build.DEVICE + " · " + Build.MODEL
-                            + "\nAndroid: " + Build.VERSION.RELEASE
-                            + " (API " + Build.VERSION.SDK_INT + ")"
-                            + "\nRoot: " + (root ? "KernelSU-Next ✓" : "no disponible")
-                            + "\nApp: 1.2.0 (pity)");
+                    sysInfo.setText(getString(R.string.sys_info,
+                            Kernel.release(),
+                            Build.DEVICE + " · " + Build.MODEL,
+                            Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")",
+                            root ? "KernelSU-Next ✓" : getString(R.string.root_none)));
                 }
                 for (Map.Entry<String, TextView> e : thermalRows.entrySet()) {
                     e.getValue().setText(Kernel.fmtTemp(t.get(e.getKey())));
@@ -1380,8 +1418,8 @@ public class MainActivity extends Activity {
                 refreshExtras(m);
                 if (systemBoot != null) {
                     systemBoot.setText(bootExists
-                            ? "Activo · /data/adb/service.d/99pitymanager.sh"
-                            : "Inactivo · no hay script en service.d");
+                            ? getString(R.string.boot_active, Kernel.BOOT_SCRIPT)
+                            : getString(R.string.boot_inactive));
                     systemBoot.setTextColor(bootExists ? Ui.PRIMARY : Ui.DIM);
                 }
             });

@@ -74,7 +74,7 @@ public final class Kernel {
             if (v != null && v.contains(" version ")) {
                 return v.substring(0, Math.min(v.length(), 160));
             }
-            return "desconocido";
+            return "?";
         }
     }
 

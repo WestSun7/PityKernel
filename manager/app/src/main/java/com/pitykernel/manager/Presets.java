@@ -3,11 +3,11 @@ package com.pitykernel.manager;
 /** Presets de PityKernel para LG V50 (flashlmdd). */
 public final class Presets {
 
-    public static final String[] NAMES = {"Ahorro", "Diario Fluido", "Juego 675 MHz"};
-    public static final String[] DESCRIPTIONS = {
-            "CPU capada y GPU a 345 MHz. Prioriza batería y temperaturas bajas.",
-            "Frecuencias completas con schedutil y GPU 675 MHz. Equilibrio real.",
-            "CPU al máximo, GPU fijada a 675 MHz y governor performance."
+    public static final int[] NAMES = {
+            R.string.preset_saver, R.string.preset_daily, R.string.preset_game
+    };
+    public static final int[] DESCRIPTIONS = {
+            R.string.preset_saver_desc, R.string.preset_daily_desc, R.string.preset_game_desc
     };
     public static final int[] ACCENTS = {0xFF52D98B, 0xFF38BDF8, 0xFFFFB454};
 
@@ -17,21 +17,57 @@ public final class Presets {
     public static final int WATERMARK_MAX = 150;
     public static final int PAGE_CLUSTER = 2;
 
+    /* Tamano de fstab.qcom en LineageOS para sm8150; solo si ZRAM quedo sin tamano. */
+    private static final String ZRAM_SIZE_DEFAULT = "2147483648";
+
     private Presets() {
+    }
+
+    /**
+     * Escribe minimo y/o maximo. El kernel rechaza un minimo mayor que el maximo vigente (y al
+     * reves), asi que con los dos valores el minimo va antes y despues del maximo: el primer
+     * intento sirve para bajar y el segundo para subir.
+     */
+    public static String limits(String minNode, String maxNode, Object min, Object max) {
+        String lo = min == null ? "" : "echo " + min + " > " + minNode + " 2>/dev/null\n";
+        String hi = max == null ? "" : "echo " + max + " > " + maxNode + " 2>/dev/null\n";
+        return min == null || max == null ? lo + hi : lo + hi + lo;
+    }
+
+    /**
+     * Vuelve a crear ZRAM con otro algoritmo. El kernel solo acepta comp_algorithm antes de
+     * disksize. El tamano se maneja como texto: 2 GiB no entra en un int de Java ni en la
+     * aritmetica de 32 bits de mksh. Solo informa OK si el swap y el algoritmo quedaron activos.
+     */
+    public static String zramScript(String algo) {
+        return "Z=" + Kernel.ZRAM + "\n"
+                + "D=/dev/block/zram0\n"
+                + "size=$(cat $Z/disksize 2>/dev/null)\n"
+                + "case \"$size\" in ''|0) size=" + ZRAM_SIZE_DEFAULT + ";; esac\n"
+                + "if grep -q zram0 " + Kernel.SWAPS + "; then\n"
+                + "  swapoff $D 2>/dev/null\n"
+                + "  if grep -q zram0 " + Kernel.SWAPS + "; then echo PITY_ZRAM_BUSY; exit 0; fi\n"
+                + "fi\n"
+                + "echo 1 > $Z/reset 2>/dev/null\n"
+                + "echo " + algo + " > $Z/comp_algorithm 2>/dev/null\n"
+                + "echo $size > $Z/disksize 2>/dev/null\n"
+                + "mkswap $D >/dev/null 2>&1\n"
+                + "swapon $D 2>/dev/null\n"
+                + "if grep -q zram0 " + Kernel.SWAPS + " && grep -qF '[" + algo
+                + "]' $Z/comp_algorithm; then echo PITY_ZRAM_OK; fi\n";
     }
 
     private static void cpu(StringBuilder s, int idx, String min, String max) {
         String p = Kernel.CPU_POLICIES[idx];
         s.append("echo schedutil > ").append(p).append("/scaling_governor 2>/dev/null\n");
-        s.append("echo ").append(max).append(" > ").append(p).append("/scaling_max_freq 2>/dev/null\n");
-        s.append("echo ").append(min).append(" > ").append(p).append("/scaling_min_freq 2>/dev/null\n");
+        s.append(limits(p + "/scaling_min_freq", p + "/scaling_max_freq", min, max));
     }
 
     private static void gpu(StringBuilder s, int maxMhz, int minMhz, String governor) {
-        s.append("echo ").append(maxMhz).append(" > ").append(Kernel.GPU).append("/max_clock_mhz 2>/dev/null\n");
-        s.append("echo ").append(minMhz).append(" > ").append(Kernel.GPU).append("/min_clock_mhz 2>/dev/null\n");
-        s.append("echo ").append(maxMhz * 1000000L).append(" > ").append(Kernel.GPU_DEVFREQ).append("/max_freq 2>/dev/null\n");
-        s.append("echo ").append(minMhz * 1000000L).append(" > ").append(Kernel.GPU_DEVFREQ).append("/min_freq 2>/dev/null\n");
+        s.append(limits(Kernel.GPU + "/min_clock_mhz", Kernel.GPU + "/max_clock_mhz",
+                minMhz, maxMhz));
+        s.append(limits(Kernel.GPU_DEVFREQ + "/min_freq", Kernel.GPU_DEVFREQ + "/max_freq",
+                minMhz * 1000000L, maxMhz * 1000000L));
         s.append("echo ").append(governor).append(" > ").append(Kernel.GPU_DEVFREQ).append("/governor 2>/dev/null\n");
     }
 
