@@ -3415,3 +3415,4 @@ clean-files := $(CLEAN_DIRS)
 
 # PityKernel: clang >= 20 promueve este warning a error por defecto
 CFLAGS_ce_main.o += -Wno-implicit-enum-enum-cast
+CFLAGS_htt_h2t.o += -Wno-implicit-enum-enum-cast
