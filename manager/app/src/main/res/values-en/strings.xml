@@ -87,7 +87,7 @@
     <string name="extras_title">PityKernel · extras</string>
     <string name="boot_script">Boot script</string>
     <string name="about">About</string>
-    <string name="about_text">PityKernel Manager 1.3.0 · by pipecitooficial · original app based on the architecture of RvKernel-Manager (GPLv3). Adapted to the nodes of PityKernel 4.14.357-openela for the LG V50 (flashlmdd). It does not modify the kernel. Unofficial fork of PityKernel, not published by pipecitooficial.</string>
+    <string name="about_text">PityKernel Manager 1.3.1 · by pipecitooficial · original app based on the architecture of RvKernel-Manager (GPLv3). Adapted to the nodes of PityKernel 4.14.357-openela for the LG V50 (flashlmdd). It does not modify the kernel. Unofficial fork of PityKernel, not published by pipecitooficial.</string>
     <string name="reboot">Reboot</string>
     <string name="reboot_system">System</string>
     <string name="reboot_recovery">Recovery</string>
@@ -106,7 +106,7 @@
     <string name="wl_updated">Wakelock blocker updated</string>
     <string name="wl_info">User list: %1$s\nVersion: %2$s</string>
     <string name="wl_none">none</string>
-    <string name="sys_info">Kernel: %1$s\nDevice: %2$s\nAndroid: %3$s\nRoot: %4$s\nApp: 1.3.0 (fork)</string>
+    <string name="sys_info">Kernel: %1$s\nDevice: %2$s\nAndroid: %3$s\nRoot: %4$s\nApp: 1.3.1 (fork)</string>
     <string name="root_none">not available</string>
     <string name="boot_inactive">Inactive · no script in service.d</string>
     <string name="preset_saver">Battery saver</string>
@@ -118,4 +118,5 @@
     <string name="language">Language</string>
     <string name="language_auto">Automatic (system)</string>
     <string name="zram_busy">ZRAM cannot be emptied yet: not enough free memory. Close some apps and try again.</string>
+    <string name="node_unknown">can\'t check</string>
 </resources>

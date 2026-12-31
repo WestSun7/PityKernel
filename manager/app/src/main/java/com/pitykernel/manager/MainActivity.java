@@ -166,6 +166,7 @@ public class MainActivity extends Activity {
         reloadView.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
         reloadView.setOnClickListener(v -> {
             loaded[tab] = false;
+            if (tab == 0) rebuildNodeStatus();
             showTab(tab);
             Toast.makeText(this, getString(R.string.reloaded), Toast.LENGTH_SHORT).show();
         });
@@ -262,6 +263,7 @@ public class MainActivity extends Activity {
             boolean ok = Shell.checkRoot();
             h.post(() -> {
                 root = ok;
+                rebuildNodeStatus();
                 if (homeRoot != null) {
                     homeRoot.setText(ok ? R.string.root_ok : R.string.root_missing);
                     homeRoot.setTextColor(ok ? Ui.OK : Ui.DANGER);
@@ -419,29 +421,51 @@ public class MainActivity extends Activity {
         return c;
     }
 
+    /** Comprueba los nodos con root: SELinux oculta varios (p. ej. zram0) a las apps. */
     private void rebuildNodeStatus() {
         if (nodeStatusBox == null) return;
-        nodeStatusBox.removeAllViews();
-        String[][] items = {
+        final String[][] items = {
                 {"KCAL (color)", Kernel.KCAL + "/red"},
                 {"KGSL / Adreno 640", Kernel.GPU + "/max_clock_mhz"},
                 {"schedutil", Kernel.CPU_POLICIES[0] + "/scaling_governor"},
                 {"ZRAM", Kernel.ZRAM + "/comp_algorithm"},
                 {getString(R.string.node_thermal), Kernel.THERMAL}
         };
-        for (String[] it : items) {
-            boolean ok = new java.io.File(it[1]).exists();
+        io.execute(() -> {
+            StringBuilder cmd = new StringBuilder();
+            for (int i = 0; i < items.length; i++) {
+                cmd.append("[ -e ").append(items[i][1]).append(" ] && echo n").append(i)
+                        .append("=1 || echo n").append(i).append("=0; ");
+            }
+            String out = Shell.rootCached() ? Kernel.su(cmd.toString()).out : "";
+            // true = existe, false = no existe, null = sin root no se puede saber
+            final Boolean[] found = new Boolean[items.length];
+            for (int i = 0; i < items.length; i++) {
+                if (out.contains("n" + i + "=1") || new java.io.File(items[i][1]).exists()) {
+                    found[i] = true;
+                } else if (out.contains("n" + i + "=0")) {
+                    found[i] = false;
+                }
+            }
+            h.post(() -> showNodeStatus(items, found));
+        });
+    }
+
+    private void showNodeStatus(String[][] items, Boolean[] found) {
+        nodeStatusBox.removeAllViews();
+        for (int i = 0; i < items.length; i++) {
+            int color = found[i] == null ? Ui.DIM : found[i] ? Ui.OK : Ui.DANGER;
+            int label = found[i] == null ? R.string.node_unknown
+                    : found[i] ? R.string.node_ok : R.string.node_missing;
             LinearLayout row = Ui.h(this);
             row.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
-            TextView dot = Ui.tv(this, "●", 10, ok ? Ui.OK : Ui.DANGER, true);
-            row.addView(dot);
-            TextView name = Ui.tv(this, it[0], 13, Ui.TEXT, false);
+            row.addView(Ui.tv(this, "●", 10, color, true));
+            TextView name = Ui.tv(this, items[i][0], 13, Ui.TEXT, false);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lp.leftMargin = Ui.dp(this, 8);
             row.addView(name, lp);
-            row.addView(Ui.tv(this, getString(ok ? R.string.node_ok : R.string.node_missing), 12,
-                    ok ? Ui.OK : Ui.DANGER, true));
+            row.addView(Ui.tv(this, getString(label), 12, color, true));
             nodeStatusBox.addView(row);
         }
     }
@@ -506,21 +530,18 @@ public class MainActivity extends Activity {
                 }
 
                 String swaps = m.getOrDefault("/proc/swaps", "");
-                String[] lines = swaps.split("\n");
-                if (lines.length > 1) {
-                    String[] p = lines[1].trim().split("\\s+");
-                    if (p.length >= 5) {
-                        try {
-                            long sz = Long.parseLong(p[2]);
-                            long used = Long.parseLong(p[3]);
-                            stZram.setText(String.format(Locale.US, "%.1f GB",
-                                    used / 1048576.0));
-                            zramInfoSet(zramInfo, used, sz);
-                        } catch (Throwable ignored) {
-                        }
-                    }
+                long[] zram = zramSwap(swaps);
+                if (zram != null) {
+                    // Usado / total: solo "0.0 GB" parece apagado
+                    stZram.setText(String.format(Locale.US, "%.1f / %s GB",
+                            zram[1] / 1048576.0,
+                            String.format(Locale.US, "%.1f", zram[0] / 1048576.0)
+                                    .replace(".0", "")));
+                    zramInfoSet(zramInfo, zram[1], zram[0]);
                 } else {
-                    stZram.setText(getString(R.string.off));
+                    // Sin cabecera no se pudo leer: no afirmar que esta apagada
+                    stZram.setText(swaps.startsWith("Filename")
+                            ? getString(R.string.off) : "--");
                 }
                 if (bootStatus != null) {
                     bootStatus.setText(bootPreset >= 0
@@ -531,6 +552,17 @@ public class MainActivity extends Activity {
                 }
             });
         });
+    }
+
+    /** {tamano, usado} en KB de zram0 segun /proc/swaps, o null si no figura. */
+    private static long[] zramSwap(String swaps) {
+        for (String line : swaps.split("\n")) {
+            String[] p = line.trim().split("\\s+");
+            if (p.length >= 5 && p[0].endsWith("zram0")) {
+                return new long[]{Kernel.parseLong(p[2], 0), Kernel.parseLong(p[3], 0)};
+            }
+        }
+        return null;
     }
 
     private void zramInfoSet(TextView tv, long usedKb, long sizeKb) {
@@ -876,15 +908,8 @@ public class MainActivity extends Activity {
         if (mt.find()) cur = mt.group(1);
         setSpinner(zramAlgo, list, cur);
         String swaps = m.getOrDefault("/proc/swaps", "");
-        String[] lines = swaps.split("\n");
-        if (lines.length > 1) {
-            String[] p = lines[1].trim().split("\\s+");
-            if (p.length >= 5) {
-                long sz = Kernel.parseLong(p[2], 0);
-                long used = Kernel.parseLong(p[3], 0);
-                zramInfoSet(zramInfo, used, sz);
-            }
-        }
+        long[] zram = zramSwap(swaps);
+        if (zram != null) zramInfoSet(zramInfo, zram[1], zram[0]);
         loading = false;
 
         if (gpuGov != null) {

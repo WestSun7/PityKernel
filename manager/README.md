@@ -18,6 +18,10 @@ Unofficial fork of the PityKernel Manager by @pipecitooficial. It installs as
 - Frequency and governor lists can go back to the value they started with.
 - The 675 MHz button is named after what it does (it raises the maximum) and
   reports whether the kernel took it.
+- The node list checks with root, so nodes that SELinux hides from apps (such as
+  zram) no longer show as missing.
+- The ZRAM card shows used and total size, and only says *off* when the swap list
+  could be read.
 
 ## Screenshots
 
