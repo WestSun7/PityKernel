@@ -13,7 +13,7 @@ supported by Pipe, so please report problems with it here, not to them.
 | KernelSU's `ksud` at boot | Never started on Android 17, so modules, `service.d` scripts and Manager boot presets did not run | Starts at boot |
 | Install zip | KernelSU-Next, PityKernel Manager, `ksud` and `99pitykernel.sh` were lost on reboot, because recovery cannot write to the encrypted `/data` | The zip leaves them in `/vendor/etc/pitykernel`, and they are installed once Android is up |
 | Boot backup | Reported as saved to `/sdcard`, but lost on reboot | Only reported when it is really saved |
-| PityKernel Manager | Spanish only; "restart ZRAM" could leave zram off | Spanish, English, Korean; ZRAM and CPU/GPU limit fixes (1.3.0) |
+| PityKernel Manager | Spanish only; "restart ZRAM" could leave zram off | Spanish, English, Korean; ZRAM and CPU/GPU limit fixes (1.3.1) |
 
 **Why `ksud` did not start.** KernelSU adds its start-up lines to the end of
 `init.rc` as init reads it. Android 17's init reads exactly as many bytes as
@@ -65,7 +65,7 @@ Pipe님이 만들거나 확인한 버전이 아니니, 이 버전의 문제는 P
 | 부팅할 때 `ksud` | 안드로이드 17에서 한 번도 켜지지 않아 모듈, `service.d` 스크립트, Manager의 부팅 프리셋이 안 돌았음 | 부팅할 때 켜짐 |
 | 설치 zip | 리커버리가 암호화된 `/data`에 쓸 수 없어서 KernelSU-Next, PityKernel Manager, `ksud`, `99pitykernel.sh`가 재부팅하면 사라졌음 | `/vendor/etc/pitykernel`에 넣어 두고 안드로이드가 켜진 뒤 설치 |
 | 부트 백업 | `/sdcard`에 저장했다고 나오지만 재부팅하면 사라졌음 | 실제로 저장됐을 때만 저장했다고 표시 |
-| PityKernel Manager | 스페인어만 있고, ZRAM 다시 시작을 누르면 zram이 꺼진 채로 남을 수 있었음 | 스페인어, 영어, 한국어. ZRAM과 CPU/GPU 제한 버그 수정(1.3.0) |
+| PityKernel Manager | 스페인어만 있고, ZRAM 다시 시작을 누르면 zram이 꺼진 채로 남을 수 있었음 | 스페인어, 영어, 한국어. ZRAM과 CPU/GPU 제한 버그 수정(1.3.1) |
 
 **`ksud`가 안 켜진 이유:** KernelSU는 init이 `init.rc`를 읽을 때 끝에 `ksud` 실행 줄을 붙입니다.
 안드로이드 17의 init은 `fstat()`이 알려 준 크기만큼만 읽어서 그 줄까지 가지 못했습니다.
