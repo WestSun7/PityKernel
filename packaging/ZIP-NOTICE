@@ -1,12 +1,12 @@
 PityKernel, unofficial fork for the LG V50 (flashlmdd)
 Source: https://github.com/WestSun7/PityKernel (tag = the "version" file)
-Original: PityKernel v1.4 by Pipe (@pipecitooficial),
+Original: PityKernel v1.5 by Pipe (@pipecitooficial),
           https://github.com/pipeprogamer89/PityKernel
 Not made, checked or supported by the original author.
 
 boot.img                    Linux kernel, GPL-2.0 (COPYING); ramdisk of
-                            LineageOS 24.0 (Apache-2.0 and others), as in v1.4
-KernelSU-Next-manager.apk,  KernelSU-Next, GPL-3.0, unchanged from v1.4,
+                            LineageOS 24.0 (Apache-2.0 and others), as in v1.5
+KernelSU-Next-manager.apk,  KernelSU-Next, GPL-3.0, unchanged from v1.5,
 ksud                        https://github.com/KernelSU-Next/KernelSU-Next
 PityKernelManager.apk       PityKernel Manager, GPL-3.0, manager/ in the source
 update-binary               mount helpers from joan-volte-lineage, Apache-2.0,

@@ -8,6 +8,8 @@
 #   KSUD         matching ksud (UAPI 6)
 #   VERSION      version string
 #   ZIP          output path
+#   SIGN_KEY     optional: path without extension of a .pk8/.x509.pem pair, such
+#                as AOSP's public testkey, to sign for recovery
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 IMAGE="${IMAGE:-$HERE/../out/arch/arm64/boot/Image.gz}"
@@ -31,4 +33,9 @@ echo "# update-binary is a shell script" > "$U/updater-script"
 find "$W" -exec touch -d '2026-12-31 00:00:00 UTC' {} +
 rm -f "$ZIP"
 (cd "$W" && zip -qrX9 "$ZIP" .)
+if [ -n "${SIGN_KEY:-}" ]; then
+  python3 "$HERE/sign-zip.py" "$ZIP" "$ZIP.signed" "$SIGN_KEY.pk8" "$SIGN_KEY.x509.pem"
+  mv "$ZIP.signed" "$ZIP"
+  python3 "$HERE/sign-zip.py" --verify "$ZIP" "$SIGN_KEY.x509.pem"
+fi
 sha256sum "$ZIP"

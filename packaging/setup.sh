@@ -48,7 +48,7 @@ fi
 chmod 755 "$T"
 chown 0:0 "$T"
 
-# v1.4's one-shot installer would put the old apps back.
+# Upstream's one-shot installer would put the old apps back.
 rm -f "$ADB/service.d/99pitymanager-install.sh"
 
 i=0

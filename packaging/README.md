@@ -9,9 +9,11 @@ The unofficial fork's zip is built by `mkzip-fork.sh`:
   `99pitykernel.sh` to `/data/adb` and installs the two apps, once per version.
 - `swap-kernel.py` replaces only the kernel in a known-good `boot.img`, so the
   header, ramdisk and dtb stay as they are.
+- `sign-zip.py` signs the zip with AOSP's public testkey, which LineageOS test
+  builds accept. It only stops recovery's warning.
 
-The rest of this page describes the v1.4 zip by Pipe. Its scripts are kept as
-`mkzip-v1.4.sh` and `update-binary.v1.4`.
+The rest of this page describes Pipe's own zip, built by `mkzip-pity.sh` with
+`update-binary`.
 
 ---
 
