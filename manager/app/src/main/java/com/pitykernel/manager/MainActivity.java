@@ -889,11 +889,14 @@ public class MainActivity extends Activity {
         gpuMaxSpin.setSelection(nearest(GPU_FREQS, maxMhz));
         int minIdx = GPU_FREQS.length - 1 - nearest(GPU_FREQS, minMhz);
         gpuMinSpin.setSelection(Math.max(0, Math.min(GPU_FREQS.length - 1, minIdx)));
+        // El kernel ya devuelve "24 %"
+        String gpuBusy = m.getOrDefault(Kernel.GPU + "/gpu_busy_percentage", "")
+                .replace("%", "").trim();
         gpuInfo.setText(String.format(Locale.US,
                 "%s · %s MHz · %s%% · %s",
                 m.getOrDefault(Kernel.GPU + "/gpu_model", "Adreno").trim(),
                 m.getOrDefault(Kernel.GPU + "/clock_mhz", "--").trim(),
-                m.getOrDefault(Kernel.GPU + "/gpu_busy_percentage", "--").trim(),
+                gpuBusy.isEmpty() ? "--" : gpuBusy,
                 Kernel.fmtTemp(m.get(Kernel.GPU + "/temp"))));
         swappinessRow.setProgress(Kernel.parseInt(m.get(Kernel.SWAPPINESS),
                 Presets.SWAPPINESS_DEFAULT));
