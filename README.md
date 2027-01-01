@@ -25,7 +25,7 @@ calls `set_cpus_allowed_ptr()` inside `rcu_read_lock()`
 ### Install
 
 For `lineage-24.0-20261230-UNOFFICIAL-flashlmdd` only. It also goes over
-v1.4-fork.1.
+an earlier version of this fork.
 
 1. Keep your ROM's `boot.img` on the PC. Recovery lives in the same partition as
    the kernel, so if the phone does not start, fastboot is the way back.
@@ -63,7 +63,7 @@ Pipe님이 만들거나 확인한 버전이 아니니, 이 버전의 문제는 P
 커널은 원본 v1.5와 설정이 같고 모든 함수의 코드가 같습니다. 부팅할 때 `ksud`가 켜지는 것과 EROFS도 그대로 들어 있습니다.
 커널 소스에서 바꾼 것은 Clang 23으로 빌드되도록 `qcacld-3.0`의 컴파일러 경고 하나를 끈 것뿐입니다.
 
-**설치** (`lineage-24.0-20261230-UNOFFICIAL-flashlmdd` 전용, v1.4-fork.1 위에 그대로 설치 가능)
+**설치** (`lineage-24.0-20261230-UNOFFICIAL-flashlmdd` 전용, 이 포크의 이전 버전 위에 그대로 설치 가능)
 
 1. ROM의 `boot.img`를 PC에 준비합니다. 리커버리가 커널과 같은 파티션에 있어서, 폰이 안 켜지면 fastboot으로 되돌려야 합니다.
 2. `adb reboot sideload` 후 `adb sideload PityKernel-v1.5-fork.1-flashlmdd-LineageOS-24.0.zip`
