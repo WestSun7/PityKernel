@@ -127,14 +127,19 @@ uname -r  ->  4.14.357-openela-PityKernel+
 
 Grab the flashable zip from the [**Releases**](../../releases) page:
 
-- `PityKernel-4.14.357-openela-PityKernel+-flashlmdd-LineageOS-24.0-v1.4-@pipecitooficial.zip` — raw `boot.img` (ramdisk stock limpio) + tuning script + both APKs
+- `PityKernel-4.14.357-openela-PityKernel+-flashlmdd-LineageOS-24.0-v1.5-@pipecitooficial.zip` — raw `boot.img` (ramdisk stock limpio) + tuning script + both APKs
 - `PityKernelManager.apk` — the companion app (1.2.0)
 - `KernelSU-Next-manager.apk` — KernelSU-Next manager (v3.4.2-405, UAPI 6) required for root
 - `SHA256SUMS.txt` — checksums
 
+> **Guía de instalación paso a paso (español):** [`docs/INSTALL.md`](docs/INSTALL.md)
+
 The zip is meant for the **LineageOS recovery**. It writes the **active `boot` slot**
 and backs up the current one to `/sdcard/boot_backup-pity-<timestamp>.img` before
-touching anything. It does **not** modify `dtbo`, `super`, `data` or `metadata`.
+touching anything (falling back to `/data/local/tmp` or `/tmp` when
+`/sdcard`/`/data` is unavailable). It does **not** format or repartition `dtbo`,
+`super`, `data` or `metadata`; when `/data` is mounted the installer only writes
+under `/data/adb`, `/data/local/tmp` and `/sdcard`.
 
 ### Flash
 
@@ -142,12 +147,21 @@ Tested on **LineageOS 24.0 (Android 17)**. Flash from the **LineageOS recovery**
 with the ROM, either via **ADB sideload** or from the **sdcard/internal storage**
 in the recovery.
 
+> The ZIP is signed with the AOSP `testkey`, which this ROM's
+> `/system/etc/security/otacerts.zip` accepts. If `/data` cannot be mounted in
+> recovery (metadata encryption without vold), `update-binary` still flashes
+> `boot.img` but skips `ksud`, `99pitykernel.sh` and the APKs with a warning;
+> install those after boot via ADB **if KernelSU is already installed**. On a
+> first install, without `/data` mounted `ksud` cannot be placed and KernelSU
+> will not start; use a recovery that mounts `/data` or follow the
+> [installation guide](docs/INSTALL.md). Otherwise it installs them as described below.
+
 1. Reboot to **LineageOS recovery**.
 2. Flash the zip:
    - **ADB sideload**: choose **Apply update → Apply from ADB**, then run:
 
      ```bash
-     adb sideload 'PityKernel-4.14.357-openela-PityKernel+-flashlmdd-LineageOS-24.0-v1.4-@pipecitooficial.zip'
+     adb sideload 'PityKernel-4.14.357-openela-PityKernel+-flashlmdd-LineageOS-24.0-v1.5-@pipecitooficial.zip'
      ```
 
    - **From sdcard**: choose **Apply update → Apply from internal storage/sdcard**
@@ -160,12 +174,13 @@ adb shell 'uname -r'          # 4.14.357-openela-PityKernel+
 adb shell 'ls /sys/class/kcal'
 ```
 
-The zip also copies `KernelSU-Next-manager.apk` (v3.4.2-405, UAPI 6) and
-`PityKernelManager.apk` (1.2.0) to `/sdcard` and `/data/local/tmp`, installs
-both on the first boot, and installs the matching `ksud` UAPI 6 into
-`/data/adb/ksud`. This kernel uses KernelSU-Next UAPI 6: **do not update the
-manager/ksud to UAPI 7** or modules/Zygisk will stop starting. Open
-**KernelSU-Next** and grant root; `su` becomes available after that.
+When `/data` is mounted, the zip also copies `KernelSU-Next-manager.apk`
+(v3.4.2-405, UAPI 6) and `PityKernelManager.apk` (1.2.0) to `/sdcard` and
+`/data/local/tmp`, installs both on the first boot, and installs the matching
+`ksud` UAPI 6 into `/data/adb/ksud`. This kernel uses KernelSU-Next UAPI 6:
+**do not update the manager/ksud to UAPI 7** or modules/Zygisk will stop
+starting. Open **KernelSU-Next** and grant root; `su` becomes available after
+that.
 
 > **Kitsune Mask / Magisk conflict:** the `boot.img` in this zip has a clean
 > LineageOS ramdisk (`/init -> /system/bin/init`, no `.backup/` or `overlay.d/`).
@@ -182,6 +197,23 @@ To roll back, restore the backup boot image written by the installer
 the stock boot image of your ROM using fastboot or your usual method.
 
 ---
+
+## What's new in v1.5
+
+- **KernelSU `init.rc` injection fixed**: the manual-hook build now installs
+  the missing post-`fstat` result hooks for `newfstat`/`fstat64`, so `init`
+  sees `st_size` extended by the `KERNEL_SU_RC` and `module_rc` bytes and
+  reaches EOF. This makes `ksud` start and `/data/adb/service.d` run.
+- **Installer `/data`**: `update-binary` tries to mount `/data`. If it is
+  available, it creates `/data/adb/service.d` and installs `ksud`,
+  `99pitykernel.sh` and the APK one-shot script. If it is not (for example a
+  metadata-encrypted `/data` in recovery), it still flashes `boot.img`, keeps a
+  backup in `/tmp`, and skips the data artifacts with a warning instead of
+  aborting. The packaged ZIP is signed with the AOSP `testkey` for Lineage
+  recovery.
+- **EROFS enabled**: `CONFIG_EROFS_FS` with XATTR, POSIX ACL, SECURITY and LZ4
+  ZIP support is built in. This EROFS implementation does not include
+  LZMA/DEFLATE or newer chunked-file features.
 
 ## What's new in v1.4
 

@@ -15,8 +15,8 @@ echo "== kernel release: $KVER"
 cd packaging
 export TEMPLATE=/mnt/Datos/lineage/out/target/product/flashlmdd/boot.img
 export MKBOOTIMG=/mnt/almacen500/Proyectos/pity-tools/mkboot/mkbootimg.py
-export ZIP=/mnt/almacen500/Proyectos/PityKernel-23.2/PityKernel-${KVER}-flashlmdd-LineageOS-24.0-v1.4-@pipecitooficial.zip
+export ZIP=/mnt/almacen500/Proyectos/PityKernel-23.2/PityKernel-${KVER}-flashlmdd-LineageOS-24.0-v1.5-@pipecitooficial.zip
 ./mkzip-pity.sh
 cd ..
-sha256sum "PityKernel-${KVER}-flashlmdd-LineageOS-24.0-v1.4-@pipecitooficial.zip" > SHA256SUMS.txt
+sha256sum "PityKernel-${KVER}-flashlmdd-LineageOS-24.0-v1.5-@pipecitooficial.zip" > SHA256SUMS.txt
 echo "== done $(date)"
