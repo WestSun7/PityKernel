@@ -1,4 +1,4 @@
-# PityKernel, unofficial fork (v1.5-fork.1)
+# PityKernel, unofficial fork (v1.5-fork.2)
 
 An unofficial fork of [PityKernel](https://github.com/pipeprogamer89/PityKernel)
 v1.5 by **Pipe (@pipecitooficial)**, for the LG V50 ThinQ (`flashlmdd`) on
@@ -12,11 +12,17 @@ or supported by Pipe, so please report problems with it here, not to them.
 |---|---|---|
 | Apps, `ksud` and `99pitykernel.sh` | Skipped when recovery cannot open the encrypted `/data`, as in LineageOS recovery | The zip leaves them in `/vendor/etc/pitykernel`, and they are installed once Android is up |
 | PityKernel Manager | 1.2.0: Spanish only; "restart ZRAM" can leave zram off | 1.3.2: Spanish, English, Korean; ZRAM, CPU/GPU limit and display fixes |
+| FTM `QEM=1` bootloader warning bypass (new in `v1.5-fork.2`) | Setting `ftm` QEM=1 skips the unlocked-bootloader orange warning, but switches USB to `factory` mode and leaves the modem `OUT_OF_SERVICE` (no LTE) | Handled directly in kernel (no KernelSU module required): clears `SMEM_ID_VENDOR0` `qem`, ignores `qem_56k` bootmode, and strips `androidboot.mode=qem_56k` from `/proc/cmdline` |
 
-The kernel is upstream v1.5: same configuration and the same code in every
-function. That includes `ksud` starting at boot and EROFS. The one source change
-in the kernel turns off a compiler warning in `qcacld-3.0`, so that it builds with
-Clang 23.
+### Kernel source changes over upstream v1.5
+
+The defconfig, EROFS, KernelSU-Next `ksud` boot start, and all other features
+remain identical to upstream v1.5. This fork adds only four small source edits:
+
+1. `drivers/staging/qcacld-3.0/Kbuild`: turns off one Clang 23 compiler warning so the tree builds with Clang/LLD 23.1.7.
+2. `drivers/soc/qcom/smem.c` (`qcom_smem_probe`): under `CONFIG_MACH_LGE`, clears `SMEM_ID_VENDOR0[+0x0c]` (item `135`, `qem`) from `1` to `0` right after SMEM probes (~30 s before the Qualcomm modem boots), restoring LTE/VoLTE when `ftm` `QEM=1` is active. Does nothing on normal (`QEM=0`) devices.
+3. `drivers/soc/qcom/lge/devices_lge.c` (`lge_boot_mode_init`): ignores `androidboot.mode=qem_56k` so the kernel and LGE veneer charging driver stay in normal boot mode (`A_N`).
+4. `fs/proc/cmdline.c` (`proc_command_line_init`): strips `androidboot.mode=qem_56k` from `/proc/cmdline` so Android `init` keeps `ro.bootmode=unknown` and normal USB/ADB configuration without needing any KernelSU module.
 
 Known issue, as in upstream: the Manager's "pin critical threads" button
 calls `set_cpus_allowed_ptr()` inside `rcu_read_lock()`
@@ -29,7 +35,7 @@ an earlier version of this fork.
 
 1. Keep your ROM's `boot.img` on the PC. Recovery lives in the same partition as
    the kernel, so if the phone does not start, fastboot is the way back.
-2. `adb reboot sideload`, then `adb sideload PityKernel-v1.5-fork.1-flashlmdd-LineageOS-24.0.zip`.
+2. `adb reboot sideload`, then `adb sideload PityKernel-v1.5-fork.2-flashlmdd-LineageOS-24.0.zip`.
 3. Reboot and unlock the phone. The apps and the tuning script are installed
    about a minute later; the log is `/data/adb/pitykernel/setup.log`.
 
@@ -42,11 +48,37 @@ active (`fastboot getvar current-slot`).
 The Manager here is `com.pitykernel.manager.ko` and installs beside Pipe's
 `com.pitykernel.manager`. Allow root for it in KernelSU-Next.
 
+### Optional: Skip unlocked-bootloader orange warning (5 s pause)
+
+With `v1.5-fork.2` installed, no KernelSU module is needed. Set byte `12288`
+(`0x3000`, FTM item #3 `qem`) in the `ftm` partition to `0x01` once as root:
+
+```bash
+# Back up ftm first (recommended)
+adb shell su -c "dd if=/dev/block/by-name/ftm of=/sdcard/ftm_backup.img bs=4096"
+
+# Enable (skip bootloader orange warning + 5 s wait)
+adb shell su -c "printf '\001' | dd of=/dev/block/by-name/ftm bs=1 seek=12288 count=1 conv=notrunc && sync"
+```
+
+To disable / revert (do this **before** flashing a ROM update or an unpatched kernel):
+
+```bash
+adb shell su -c "dd if=/dev/zero of=/dev/block/by-name/ftm bs=1 seek=12288 count=1 conv=notrunc && sync"
+```
+
+> **Notes:**
+> - Always revert `ftm` to `0x00` before flashing an unpatched kernel or a LineageOS update that overwrites `boot`, otherwise USB will fall back to `factory` mode and LTE will be unavailable until you re-flash `v1.5-fork.2` or zero `ftm`.
+> - While `QEM=1` is active, plugging in a charger while powered off boots straight into Android instead of showing the off-mode charging screen (ABL behavior), and ABL boots `boot_a`.
+> - Full Korean/English guide: [WestSun7/lg-v50-rom-guide](https://github.com/WestSun7/lg-v50-rom-guide)
+
 ### Build
 
 Clang/LLD 23.1.7 from [kernel.org](https://mirrors.edge.kernel.org/pub/tools/llvm/),
 with the commands in [Build from source](#build-from-source). Then
 [`packaging/mkzip-fork.sh`](packaging/mkzip-fork.sh) makes the zip.
+A manual GitHub Actions workflow ([`.github/workflows/build.yml`](.github/workflows/build.yml))
+is also included to reproduce the signed fork zip.
 
 ### 한국어
 
@@ -59,14 +91,21 @@ Pipe님이 만들거나 확인한 버전이 아니니, 이 버전의 문제는 P
 |---|---|---|
 | 앱 두 개, `ksud`, `99pitykernel.sh` | LineageOS 리커버리처럼 암호화된 `/data`를 못 열면 설치를 건너뜀 | `/vendor/etc/pitykernel`에 넣어 두고 안드로이드가 켜진 뒤 설치 |
 | PityKernel Manager | 1.2.0: 스페인어만 있고, ZRAM 다시 시작을 누르면 zram이 꺼진 채로 남을 수 있음 | 1.3.2: 스페인어, 영어, 한국어. ZRAM, CPU/GPU 제한, 표시 버그 수정 |
+| FTM `QEM=1` 부트로더 경고 제거 지원 (`v1.5-fork.2` 추가) | `ftm` QEM=1로 주황 경고를 건너뛰면 USB가 `factory` 모드로 바뀌고 모뎀이 `OUT_OF_SERVICE`로 LTE 불가 | 커널에서 직접 처리(KernelSU 모듈 불필요): `SMEM_ID_VENDOR0` `qem` 초기화, `qem_56k` 무시, `/proc/cmdline` 정리 |
 
-커널은 원본 v1.5와 설정이 같고 모든 함수의 코드가 같습니다. 부팅할 때 `ksud`가 켜지는 것과 EROFS도 그대로 들어 있습니다.
-커널 소스에서 바꾼 것은 Clang 23으로 빌드되도록 `qcacld-3.0`의 컴파일러 경고 하나를 끈 것뿐입니다.
+#### 원본 v1.5 대비 커널 소스 변경 내역
+
+설정(defconfig), EROFS, 부팅 시 `ksud` 실행 등은 원본 v1.5와 같고, 커널 소스에서는 아래 4군데만 바꿨습니다.
+
+1. `drivers/staging/qcacld-3.0/Kbuild`: Clang 23 빌드를 위한 컴파일러 경고 1개 비활성화
+2. `drivers/soc/qcom/smem.c` (`qcom_smem_probe`): `CONFIG_MACH_LGE` 환경에서 SMEM 초기화 직후(모뎀 부팅 약 30초 전) `SMEM_ID_VENDOR0[+0x0c]`(item `135`, `qem`)가 `1`이면 `0`으로 초기화해 `ftm` `QEM=1` 상태에서도 LTE·VoLTE가 정상 동작하게 함 (일반 `QEM=0` 기기에서는 아무것도 쓰지 않음)
+3. `drivers/soc/qcom/lge/devices_lge.c` (`lge_boot_mode_init`): `androidboot.mode=qem_56k`를 무시해 커널과 LG 충전 드라이버(`veneer`)가 일반 부팅 모드(`A_N`)를 유지
+4. `fs/proc/cmdline.c` (`proc_command_line_init`): `/proc/cmdline`에서 `androidboot.mode=qem_56k` 토큰을 제거해 Android `init`이 `ro.bootmode=unknown`과 정상 USB/ADB 상태를 유지 (별도 KernelSU 모듈 불필요)
 
 **설치** (`lineage-24.0-20261230-UNOFFICIAL-flashlmdd` 전용, 이 포크의 이전 버전 위에 그대로 설치 가능)
 
 1. ROM의 `boot.img`를 PC에 준비합니다. 리커버리가 커널과 같은 파티션에 있어서, 폰이 안 켜지면 fastboot으로 되돌려야 합니다.
-2. `adb reboot sideload` 후 `adb sideload PityKernel-v1.5-fork.1-flashlmdd-LineageOS-24.0.zip`
+2. `adb reboot sideload` 후 `adb sideload PityKernel-v1.5-fork.2-flashlmdd-LineageOS-24.0.zip`
 3. 재부팅하고 잠금을 풉니다. 1분쯤 뒤에 앱과 튜닝 스크립트가 설치됩니다. 기록은 `/data/adb/pitykernel/setup.log`에 남습니다.
 
 zip은 리커버리가 받아들이도록 AOSP 공개 테스트 키로 서명했습니다. 누구나 쓸 수 있는 키이니, 파일이 맞는지는 릴리스의 SHA-256으로 확인하세요.
@@ -74,6 +113,25 @@ zip은 리커버리가 받아들이도록 AOSP 공개 테스트 키로 서명했
 **되돌리기:** `fastboot getvar current-slot`으로 슬롯을 확인하고 `fastboot flash boot_a boot.img` 또는 `boot_b`.
 
 Manager 앱은 `com.pitykernel.manager.ko`라서 Pipe님의 원본 앱과 따로 설치됩니다. KernelSU-Next에서 루트를 허용해 주세요.
+
+#### 선택: 부트로더 주황 경고 화면(5초 대기) 제거하기
+
+`v1.5-fork.2` 커널이 설치되어 있다면 **별도 KernelSU 모듈 없이** 루트 셸에서 `ftm` 파티션의 `12288`(`0x3000`) 1바이트만 `0x01`로 한 번 설정하면 됩니다.
+
+```bash
+# ftm 백업 (권장)
+adb shell su -c "dd if=/dev/block/by-name/ftm of=/sdcard/ftm_backup.img bs=4096"
+
+# 켜기 (주황 경고 + 5초 대기 제거)
+adb shell su -c "printf '\001' | dd of=/dev/block/by-name/ftm bs=1 seek=12288 count=1 conv=notrunc && sync"
+
+# 끄기 / 원복 (순정 커널이나 ROM 업데이트 전에 반드시 먼저 실행)
+adb shell su -c "dd if=/dev/zero of=/dev/block/by-name/ftm bs=1 seek=12288 count=1 conv=notrunc && sync"
+```
+
+- **주의:** 나중에 패치 없는 순정 커널이나 LineageOS 업데이트(`boot` 덮어쓰기)를 올리기 **전에** 반드시 위 끄기 명령으로 `ftm`을 `0`으로 되돌리세요.
+- `QEM=1` 상태에서는 전원이 꺼진 채 충전기를 꽂으면 충전 애니메이션 대신 바로 안드로이드로 켜지며(ABL 동작), 항상 `boot_a` 슬롯으로 부팅합니다.
+- 전체 설치 가이드: [WestSun7/lg-v50-rom-guide](https://github.com/WestSun7/lg-v50-rom-guide)
 
 ---
 
