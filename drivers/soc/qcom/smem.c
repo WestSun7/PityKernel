@@ -1093,6 +1093,27 @@ static int qcom_smem_probe(struct platform_device *pdev)
 
 	__smem = smem;
 
+#ifdef CONFIG_MACH_LGE
+	{
+		size_t v0_size = 0;
+		u32 *v0 = qcom_smem_get(QCOM_SMEM_HOST_ANY, 135, &v0_size);
+
+		/*
+		 * LGE ABL writes qem=1 to SMEM_ID_VENDOR0[+0x0c] (item 135)
+		 * when FTM QEM=1 is used to skip the unlocked-bootloader orange
+		 * warning, which causes the modem (MPSS) to stay out of service.
+		 * Clear it before the modem boots so LTE/VoLTE work normally.
+		 */
+		if (!IS_ERR_OR_NULL(v0) && v0_size >= 0x10 && v0[3] == 1) {
+			v0[3] = 0;
+			wmb();
+			dev_info(&pdev->dev,
+				 "cleared LGE SMEM_ID_VENDOR0 qem (1 -> 0, sz=%zu)\n",
+				 v0_size);
+		}
+	}
+#endif
+
 	return 0;
 }
 

@@ -139,6 +139,16 @@ cable_boot_type lge_get_boot_cable(void)
 static lge_boot_mode_t lge_boot_mode = LGE_BOOT_MODE_NORMAL;
 int __init lge_boot_mode_init(char *s)
 {
+	/*
+	 * Treat bootloader QEM=1 (qem_56k) as normal boot so FTM QEM=1 can
+	 * skip the unlocked-bootloader orange warning without switching the
+	 * kernel or LGE veneer charger driver into factory/MiniOS mode.
+	 */
+	if (!strcmp(s, "qem_56k")) {
+		pr_info("ANDROID BOOT MODE : ignoring qem_56k -> normal\n");
+		return 1;
+	}
+
 	if (!strcmp(s, "charger"))
 		lge_boot_mode = LGE_BOOT_MODE_CHARGERLOGO;
 	else if (!strcmp(s, "chargerlogo"))

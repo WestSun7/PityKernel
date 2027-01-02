@@ -75,6 +75,29 @@ static void proc_command_line_init(void) {
 #endif // CONFIG_PROC_CMDLINE_APPEND_ANDROID_FORCE_NORMAL_BOOT
 
 #ifdef CONFIG_MACH_LGE
+	/*
+	 * Strip androidboot.mode=qem_56k from /proc/cmdline so Android init
+	 * keeps ro.bootmode=unknown instead of switching USB to factory mode
+	 * when FTM QEM=1 is used to skip the bootloader orange warning.
+	 */
+	{
+		static const char qem_flag[] = "androidboot.mode=qem_56k";
+		char *qem = strstr(proc_command_line, qem_flag);
+
+		if (qem &&
+		    (qem == proc_command_line || *(qem - 1) == ' ') &&
+		    (qem[sizeof(qem_flag) - 1] == ' ' ||
+		     qem[sizeof(qem_flag) - 1] == '\0')) {
+			char *end = qem + sizeof(qem_flag) - 1;
+
+			if (*end == ' ')
+				end++;
+			else if (qem > proc_command_line && *(qem - 1) == ' ')
+				qem--;
+			memmove(qem, end, strlen(end) + 1);
+		}
+	}
+
 	if (lge_get_boot_mode() == LGE_BOOT_MODE_CHARGERLOGO) {
 		proc_cmdline_set("androidboot.mode", "charger");
 	}
