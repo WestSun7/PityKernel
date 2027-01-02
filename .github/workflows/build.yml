@@ -1,0 +1,111 @@
+name: Build PityKernel Fork Zip
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version string (e.g. v1.5-fork.2)'
+        required: true
+        default: 'v1.5-fork.2'
+      base_release:
+        description: 'Base release tag to reuse template boot.img and bundled APKs/ksud'
+        required: true
+        default: 'v1.5-fork.1'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison flex libssl-dev libelf-dev \
+            binutils-aarch64-linux-gnu device-tree-compiler \
+            python3 zip unzip openssl curl xz-utils cpio
+
+      - name: Download Clang/LLD 23.1.7 (kernel.org)
+        run: |
+          curl -fsSL "https://mirrors.edge.kernel.org/pub/tools/llvm/files/llvm-23.1.7-x86_64.tar.xz" -o /tmp/llvm.tar.xz
+          mkdir -p /tmp/llvm
+          tar -xf /tmp/llvm.tar.xz --strip-components=1 -C /tmp/llvm
+          echo "/tmp/llvm/bin" >> "$GITHUB_PATH"
+          /tmp/llvm/bin/clang --version
+
+      - name: Build Image.gz
+        run: |
+          export ARCH=arm64
+          export CROSS_COMPILE=aarch64-linux-gnu-
+          export CLANG_TRIPLE=aarch64-linux-gnu-
+          export LLVM_IAS=1
+
+          make O=out ARCH=arm64 vendor/lineageos_flash_defconfig
+          make -j"$(nproc)" O=out ARCH=arm64 \
+            CC=clang LLVM_IAS=1 \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump STRIP=llvm-strip LD=ld.lld \
+            Image.gz
+
+          ls -lh out/arch/arm64/boot/Image out/arch/arm64/boot/Image.gz
+          strings out/arch/arm64/boot/Image | grep -F "cleared LGE SMEM_ID_VENDOR0 qem"
+          strings out/arch/arm64/boot/Image | grep -F "ignoring qem_56k -> normal"
+          strings out/arch/arm64/boot/Image | grep -F "androidboot.mode=qem_56k"
+
+      - name: Download base release assets and AOSP testkey
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_TAG: ${{ inputs.base_release }}
+        run: |
+          mkdir -p /tmp/base
+          gh release download "$BASE_TAG" \
+            --repo "${{ github.repository }}" \
+            -p "PityKernel-${BASE_TAG}-flashlmdd-LineageOS-24.0.zip" \
+            -p "SHA256SUMS" \
+            -D /tmp/base
+          (cd /tmp/base && sha256sum -c SHA256SUMS)
+          unzip -q "/tmp/base/PityKernel-${BASE_TAG}-flashlmdd-LineageOS-24.0.zip" \
+            boot.img PityKernelManager.apk KernelSU-Next-manager.apk ksud \
+            -d /tmp/base
+
+          curl -fsSL "https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security/testkey.pk8?format=TEXT" \
+            | base64 -d > /tmp/testkey.pk8
+          curl -fsSL "https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security/testkey.x509.pem?format=TEXT" \
+            | base64 -d > /tmp/testkey.x509.pem
+          python3 packaging/sign-zip.py --verify \
+            "/tmp/base/PityKernel-${BASE_TAG}-flashlmdd-LineageOS-24.0.zip" \
+            /tmp/testkey.x509.pem
+
+      - name: Package and sign fork zip
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir -p dist
+          ZIP_NAME="PityKernel-${VERSION}-flashlmdd-LineageOS-24.0.zip"
+          TEMPLATE=/tmp/base/boot.img \
+          IMAGE="$PWD/out/arch/arm64/boot/Image.gz" \
+          MANAGER_APK=/tmp/base/PityKernelManager.apk \
+          KSUN_APK=/tmp/base/KernelSU-Next-manager.apk \
+          KSUD=/tmp/base/ksud \
+          VERSION="$VERSION" \
+          SIGN_KEY=/tmp/testkey \
+          ZIP="$PWD/dist/${ZIP_NAME}" \
+          bash packaging/mkzip-fork.sh
+
+          unzip -p "dist/${ZIP_NAME}" boot.img > dist/boot.img
+          (cd dist && sha256sum "${ZIP_NAME}" > SHA256SUMS)
+          cat dist/SHA256SUMS
+          ls -lh dist/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PityKernel-${{ inputs.version }}
+          path: dist/
+          retention-days: 7
